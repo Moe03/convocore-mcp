@@ -3774,7 +3774,7 @@ const coreTools: Tool[] = [
   {
     name: 'update_conversation',
     description:
-      'Patch fields on the light conversation document. This does NOT replace the stored turn/message history. To replace transcript turns, use update_conversation_messages.',
+      'Patch fields on the light conversation document. This does NOT replace the stored turn/message history. To replace transcript turns, use update_conversation_messages. Tags sent here are only appended (never removed); to add or remove tags use conversation_tags.',
     inputSchema: {
       type: 'object',
       properties: {

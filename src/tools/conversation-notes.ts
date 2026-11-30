@@ -18,6 +18,11 @@ const DeleteSchema = BaseSchema.extend({
   authorName: z.string().max(80).optional(),
 });
 
+const TagsSchema = BaseSchema.extend({
+  add: z.array(z.string().min(1).max(100)).max(50).optional(),
+  remove: z.array(z.string().min(1).max(100)).max(50).optional(),
+}).refine((v) => (v.add?.length || 0) + (v.remove?.length || 0) > 0, { message: 'Give tags to add or remove' });
+
 const idProps = {
   agentId: { type: 'string', description: 'The agent ID' },
   convoId: { type: 'string', description: 'The conversation ID' },
@@ -29,6 +34,21 @@ const authorNameProp = {
 };
 
 const tools: Tool[] = [
+  {
+    name: 'conversation_tags',
+    description:
+      'Add and/or remove tags on one conversation in a single call (case-insensitive; a tag in both lists is removed). Returns the tags after the change plus what was added and removed. Use this for tags: update_conversation can only append tags and never removes one. To change many chats, call it once per conversation.',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...idProps,
+        add: { type: 'array', items: { type: 'string' }, description: 'Tags to add (kept as written; skipped if already there).' },
+        remove: { type: 'array', items: { type: 'string' }, description: 'Tags to remove (matched case-insensitively).' },
+      },
+      required: ['agentId', 'convoId'],
+    },
+  },
   {
     name: 'list_conversation_notes',
     description:
@@ -87,6 +107,10 @@ const tools: Tool[] = [
 export const conversationNotesModule: ToolModule = {
   tools,
   handlers: {
+    conversation_tags: wrapHandler('conversation_tags', async (args) => {
+      const v = TagsSchema.parse(args);
+      return getActiveClient().updateConversationTags(v.agentId, v.convoId, { add: v.add, remove: v.remove });
+    }),
     list_conversation_notes: wrapHandler('list_conversation_notes', async (args) => {
       const v = ListSchema.parse(args);
       return getActiveClient().listConversationNotes(v.agentId, v.convoId);

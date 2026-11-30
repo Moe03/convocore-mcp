@@ -757,6 +757,14 @@ export class ConvocoreClient {
     return noteId ? `${base}/${encodeURIComponent(noteId)}` : base;
   }
 
+  /** Add and/or remove tags on a conversation (case-insensitive). */
+  async updateConversationTags(agentId: string, convoId: string, body: { add?: string[]; remove?: string[] }): Promise<any> {
+    return this.request<any>(`/agents/${encodeURIComponent(agentId)}/convos/${encodeURIComponent(convoId)}/tags`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
   async listConversationNotes(agentId: string, convoId: string): Promise<any> {
     return this.request<any>(this.convoNotesPath(agentId, convoId), { method: 'GET' });
   }

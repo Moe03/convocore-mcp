@@ -447,6 +447,7 @@ White-label CDN (\`cdn.yourcompany.com\`) is a paid add-on — default is \`cdn.
 - **"Call campaign / dial this lead list"** → \`lead_groups_read\` → \`campaigns_write\` (create, then enable to start dialing). Progress: \`campaigns_read\`.
 - **"Call / text this number now"** → \`get_agent_phone\` → \`start_outbound_call\` / \`send_sms\` (real, billed — confirm the number first). Many leads at once: \`contact_leads\`.
 - **"Call history / what happened on the call"** → \`call_logs_read\` (mode=full for the transcript).
+- **"Tag / untag a chat"** → \`conversation_tags\` with \`add\` and/or \`remove\` (case-insensitive). \`update_conversation\` can only append tags and never removes one.
 - **"Mark this chat resolved / reopen it"** → \`update_conversation\` with \`conversation: { isResolved: true }\` (or \`false\`). There is no separate ticket system: resolved state lives on the conversation.
 - **"Track X in conversations / analytics metric"** → \`custom_metrics_write\`, results with \`custom_metrics_read\` action=data.
 - **"Who changed this agent?"** → \`get_agent_audit_log\`.

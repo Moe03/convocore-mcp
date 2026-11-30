@@ -117,6 +117,7 @@ export const TOOL_TITLES: Record<string, string> = {
   get_conversations_bulk: 'Get many conversations',
   query_conversations: 'Filter conversations',
   generate_conversation_summaries: 'Summarize conversations',
+  conversation_tags: 'Add or remove conversation tags',
   list_conversation_notes: 'List conversation notes',
   add_conversation_note: 'Add conversation note',
   update_conversation_note: 'Edit conversation note',

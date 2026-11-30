@@ -147,6 +147,7 @@ export const GRAY_LABEL_TOOLS = new Set<string>([
   'send_channel_message',
   'send_handoff_reminder',
   'generate_conversation_summaries',
+  'conversation_tags',
   'list_conversation_notes',
   'add_conversation_note',
   'update_conversation_note',
