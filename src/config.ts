@@ -18,7 +18,14 @@ export function buildConfig(options: ConvocoreConfigOptions): ConvocoreConfig {
   const apiRegion = (options.apiRegion || process.env.CONVOCORE_API_REGION || 'eu-gcp') as
     | 'eu-gcp'
     | 'na-gcp';
-  const baseUrlOverride = options.baseUrl || process.env.CONVOCORE_API_BASE_URL;
+  // Per-region overrides win over the global one, so one hosted instance can send NA to one
+  // backend (for example the new stack) while EU keeps its default host.
+  const regionBaseUrlEnv =
+    apiRegion === 'na-gcp'
+      ? process.env.CONVOCORE_API_BASE_URL_NA
+      : process.env.CONVOCORE_API_BASE_URL_EU;
+  const baseUrlOverride =
+    options.baseUrl || regionBaseUrlEnv?.trim() || process.env.CONVOCORE_API_BASE_URL;
   const interactWsUrlOverride =
     options.interactWsUrl || process.env.CONVOCORE_INTERACT_WS_URL || undefined;
   const workspaceId =
