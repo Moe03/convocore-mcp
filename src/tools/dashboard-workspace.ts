@@ -85,6 +85,68 @@ const zohoWorkflow = {
   description: 'Run the Zoho workflow rules on this change (default true).',
 } as const;
 
+
+/** Zoho Mail tools: use the given mailbox, or the workspace's only one with MCP access on. */
+async function withZohoMailbox(
+  args: Record<string, any>,
+  client: ConvocoreClient,
+  ...keys: string[]
+): Promise<Record<string, unknown>> {
+  const input = pick(args, 'connectionId', 'orgId', ...keys);
+  if (input.connectionId) return input;
+  const listed = await client.rpc<any>('zohoMail.listConnections', pick(args, 'orgId'));
+  const all: Array<{ id: string; email?: string; mcpAccess?: boolean }> = Array.isArray(listed) ? listed : [];
+  const open = all.filter((c) => c.mcpAccess === true);
+  if (open.length === 1) return { ...input, connectionId: open[0].id };
+  if (all.length === 0) {
+    throw new Error('No Zoho Mail mailbox is connected. The user connects one on the dashboard Integrations page.');
+  }
+  if (open.length === 0) {
+    throw new Error(
+      `MCP access is off for every connected Zoho Mail mailbox (${all.map((c) => c.email || c.id).join(', ')}). ` +
+        'Ask the user to turn on "Allow MCP access" for the mailbox in Integrations > Zoho Mail > Manage.'
+    );
+  }
+  throw new Error(
+    `Several Zoho Mail mailboxes allow MCP access; pass connectionId. Options: ${open
+      .map((c) => `${c.id}${c.email ? ` (${c.email})` : ''}`)
+      .join(', ')}`
+  );
+}
+
+/** The id of a standard folder (Drafts, Inbox...) of the mailbox. */
+async function zohoMailFolderId(client: ConvocoreClient, input: Record<string, unknown>, type: string): Promise<string> {
+  const res = await client.rpc<any>('zohoMail.listFolders', pick(input as Record<string, any>, 'connectionId', 'orgId'));
+  const folder = (res?.folders || []).find(
+    (f: any) => String(f.type || '').toLowerCase() === type.toLowerCase() || String(f.name || '').toLowerCase() === type.toLowerCase()
+  );
+  if (!folder) throw new Error(`No ${type} folder in this mailbox.`);
+  return String(folder.folderId);
+}
+
+const zohoMailConnection = {
+  type: 'string',
+  description: 'Zoho Mail connection id (zoho_mail_read list_connections). Optional when only one mailbox has MCP access on.',
+} as const;
+const zohoMailId = (what: string) => ({ type: 'string', description: `${what} (numeric Zoho id, pass it as a string).` }) as const;
+const zohoMailIds = (what: string) => ({ type: 'array', items: { type: 'string' }, description: what }) as const;
+const zohoMailAddresses = (what: string) => ({
+  type: 'array',
+  items: { type: 'string' },
+  description: `${what}: email addresses, "a@b.com" or "Name <a@b.com>".`,
+}) as const;
+
+/** Bulk message update: one action per Zoho updatemessage mode. */
+const zohoMailUpdate = (op: string, summary: string, required: string[], ...keys: string[]) => ({
+  procedure: 'zohoMail.updateMessages',
+  summary,
+  required: ['messageIds', ...required],
+  input: async (a: Record<string, any>, client: ConvocoreClient) => ({
+    ...(await withZohoMailbox(a, client, 'messageIds', ...keys)),
+    op,
+  }),
+});
+
 const specs: RpcToolSpec[] = [
   {
     name: 'integrations_read',
@@ -488,6 +550,195 @@ const specs: RpcToolSpec[] = [
         summary: 'attach a note to a record',
         required: ['recordId', 'title', 'content'],
         input: (a, client) => withZohoConnection(a, client, 'moduleApiName', 'recordId', 'title', 'content'),
+      },
+    },
+  },
+  {
+    name: 'zoho_mail_read',
+    kind: 'read',
+    description:
+      'Read a connected Zoho Mail mailbox: its folders, labels and messages. ' +
+      'Each mailbox is open to the MCP only when the user turned on "Allow MCP access" for it in Integrations > Zoho Mail > Manage; otherwise every call is refused. ' +
+      'list_connections shows every mailbox with mcpAccess. list_messages pages through a folder (Inbox by default; folder=Drafts/Sent/Trash or folderId; status unread/read; start + limit up to 200, nextStart for the next page). ' +
+      'search takes plain words (searches everywhere) or Zoho search syntax: "sender:a@b.com", "subject:invoice", "to:x@y.com", "has:attachment", "in:Inbox", "label:VIP", "fromDate:01-Dec-2026", joined with "::" for AND, e.g. "subject:Bill::sender:billing@acme.com::has:attachment". ' +
+      'get_message returns the full HTML body and attachment list; pass the folderId from list/search when the message is not in the Inbox. ' +
+      'Ids are 19-digit numbers: always pass them as strings.',
+    properties: {
+      connectionId: zohoMailConnection,
+      folderId: zohoMailId('Folder id (from list_folders)'),
+      folder: { type: 'string', enum: ['Inbox', 'Drafts', 'Sent', 'Trash'], description: 'For list_messages: a standard folder instead of folderId.' },
+      status: { type: 'string', enum: ['all', 'read', 'unread'], description: 'For list_messages.' },
+      flaggedOnly: { type: 'boolean', description: 'For list_messages: only flagged mail.' },
+      labelId: zohoMailId('For list_messages: only mail with this label'),
+      threadId: zohoMailId('For list_messages: one conversation thread'),
+      searchKey: { type: 'string', description: 'For search: words or Zoho search syntax.' },
+      start: { type: 'number', description: 'For list_messages / search: 1-based offset (default 1).' },
+      limit: { type: 'number', description: 'For list_messages / search: up to 200 (default 25).' },
+      sortOrder: { type: 'string', enum: ['asc', 'desc'], description: 'For list_messages (default desc, newest first).' },
+      messageId: zohoMailId('For get_message'),
+      includeHeaders: { type: 'boolean', description: 'For get_message: also return the raw MIME headers.' },
+      orgId,
+    },
+    actions: {
+      list_connections: {
+        procedure: 'zohoMail.listConnections',
+        summary: 'connected mailboxes, with mcpAccess and assigned agents',
+        input: (a) => pick(a, 'orgId'),
+      },
+      list_folders: {
+        procedure: 'zohoMail.listFolders',
+        summary: 'folders with ids, type and unread counts',
+        input: (a, client) => withZohoMailbox(a, client),
+      },
+      list_labels: {
+        procedure: 'zohoMail.listLabels',
+        summary: 'labels with ids and colours',
+        input: (a, client) => withZohoMailbox(a, client),
+      },
+      list_messages: {
+        procedure: 'zohoMail.listMessages',
+        summary: 'one page of a folder, newest first',
+        input: (a, client) =>
+          withZohoMailbox(a, client, 'folderId', 'folder', 'status', 'flaggedOnly', 'labelId', 'threadId', 'start', 'limit', 'sortOrder'),
+      },
+      search: {
+        procedure: 'zohoMail.searchMessages',
+        summary: 'messages matching words or Zoho search syntax',
+        required: ['searchKey'],
+        input: (a, client) => withZohoMailbox(a, client, 'searchKey', 'start', 'limit'),
+      },
+      get_message: {
+        procedure: 'zohoMail.getMessage',
+        summary: 'one message with its body and attachments',
+        required: ['messageId'],
+        input: (a, client) => withZohoMailbox(a, client, 'messageId', 'folderId', 'includeHeaders'),
+      },
+    },
+  },
+  {
+    name: 'zoho_mail_write',
+    kind: 'write',
+    description:
+      'Send and manage mail in a connected Zoho Mail mailbox: send, reply (or reply all), forward, drafts, mark read/unread, move, flag, labels, archive, delete, and folder / label management. ' +
+      'Works only on mailboxes whose "Allow MCP access" is on (Integrations > Zoho Mail > Manage). Mail is always sent from the mailbox address. ' +
+      'content is HTML by default (mailFormat=plaintext for plain text). reply works out the recipients from the original (replyAll adds its To/Cc, never the mailbox itself). ' +
+      'save_draft without draftId creates a draft; with draftId it replaces that draft and returns the new draftId. ' +
+      'delete moves messages to Trash unless permanent=true. Sending, forwarding and deleting cannot be undone: confirm with the user first. ' +
+      'If a call says the mailbox lacks permission, the user must reconnect it once on Integrations > Zoho Mail (sign in with the same mailbox) to grant full access.',
+    properties: {
+      connectionId: zohoMailConnection,
+      to: zohoMailAddresses('Recipients (send, forward, draft; optional override for reply)'),
+      cc: zohoMailAddresses('Cc'),
+      bcc: zohoMailAddresses('Bcc'),
+      subject: { type: 'string', description: 'Subject (reply / forward default to "Re: " / "Fwd: " + the original).' },
+      content: { type: 'string', description: 'Body, HTML unless mailFormat=plaintext. For forward: a note above the forwarded mail.' },
+      mailFormat: { type: 'string', enum: ['html', 'plaintext'] },
+      askReceipt: { type: 'boolean', description: 'For send: ask for a read receipt.' },
+      messageId: zohoMailId('For reply / forward: the message to answer'),
+      folderId: zohoMailId('Folder of messageId (reply / forward, default Inbox), of messageIds (delete), or the folder to rename / move / delete'),
+      replyAll: { type: 'boolean', description: 'For reply: also answer everyone on To/Cc of the original.' },
+      draftId: zohoMailId('For save_draft (replace), send_draft, delete_draft'),
+      messageIds: zohoMailIds('For mark_read, mark_unread, move, flag, apply_labels, remove_labels, remove_all_labels, archive, unarchive (up to 100) and delete (up to 50).'),
+      destFolderId: zohoMailId('For move: destination folder'),
+      flag: { type: 'string', enum: ['info', 'important', 'followup', 'none'], description: 'For flag (none clears it).' },
+      labelIds: zohoMailIds('For apply_labels / remove_labels: label ids (zoho_mail_read list_labels).'),
+      permanent: { type: 'boolean', description: 'For delete: delete for good instead of moving to Trash.' },
+      name: { type: 'string', description: 'For create_folder / update_folder / create_label / update_label.' },
+      parentFolderId: zohoMailId('For create_folder / update_folder: parent folder (update_folder moves it)'),
+      labelId: zohoMailId('For update_label / delete_label'),
+      color: { type: 'string', description: 'For create_label / update_label: hex colour, e.g. "#ff0000".' },
+      orgId,
+    },
+    actions: {
+      send: {
+        procedure: 'zohoMail.sendMessage',
+        summary: 'send a new email',
+        required: ['to', 'subject', 'content'],
+        input: (a, client) => withZohoMailbox(a, client, 'to', 'cc', 'bcc', 'subject', 'content', 'mailFormat', 'askReceipt'),
+      },
+      reply: {
+        procedure: 'zohoMail.replyToMessage',
+        summary: 'reply in the same thread (replyAll for everyone)',
+        required: ['messageId', 'content'],
+        input: (a, client) =>
+          withZohoMailbox(a, client, 'messageId', 'folderId', 'content', 'replyAll', 'to', 'cc', 'bcc', 'subject', 'mailFormat'),
+      },
+      forward: {
+        procedure: 'zohoMail.forwardMessage',
+        summary: 'forward a message with an optional note',
+        required: ['messageId', 'to'],
+        input: (a, client) => withZohoMailbox(a, client, 'messageId', 'folderId', 'to', 'cc', 'bcc', 'content', 'subject'),
+      },
+      save_draft: {
+        procedure: 'zohoMail.saveDraft',
+        summary: 'create a draft, or replace one (draftId)',
+        input: (a, client) => withZohoMailbox(a, client, 'draftId', 'to', 'cc', 'bcc', 'subject', 'content', 'mailFormat'),
+      },
+      send_draft: {
+        procedure: 'zohoMail.sendDraft',
+        summary: 'send a saved draft and remove it from Drafts',
+        required: ['draftId'],
+        input: (a, client) => withZohoMailbox(a, client, 'draftId'),
+      },
+      delete_draft: {
+        procedure: 'zohoMail.deleteMessages',
+        summary: 'delete a draft',
+        required: ['draftId'],
+        input: async (a, client) => {
+          const input = await withZohoMailbox(a, client);
+          return { ...input, folderId: await zohoMailFolderId(client, input, 'Drafts'), messageIds: [String(a.draftId)] };
+        },
+      },
+      mark_read: zohoMailUpdate('mark_read', 'mark messages read', []),
+      mark_unread: zohoMailUpdate('mark_unread', 'mark messages unread', []),
+      move: zohoMailUpdate('move', 'move messages to another folder', ['destFolderId'], 'destFolderId'),
+      flag: zohoMailUpdate('flag', 'flag messages (info, important, followup) or clear the flag (none)', ['flag'], 'flag'),
+      apply_labels: zohoMailUpdate('apply_labels', 'add labels to messages', ['labelIds'], 'labelIds'),
+      remove_labels: zohoMailUpdate('remove_labels', 'take labels off messages', ['labelIds'], 'labelIds'),
+      remove_all_labels: zohoMailUpdate('remove_all_labels', 'take every label off messages', []),
+      archive: zohoMailUpdate('archive', 'archive messages', []),
+      unarchive: zohoMailUpdate('unarchive', 'unarchive messages', []),
+      delete: {
+        procedure: 'zohoMail.deleteMessages',
+        summary: 'move messages to Trash, or delete for good with permanent=true (confirm first)',
+        required: ['folderId', 'messageIds'],
+        input: (a, client) => withZohoMailbox(a, client, 'folderId', 'messageIds', 'permanent'),
+      },
+      create_folder: {
+        procedure: 'zohoMail.createFolder',
+        summary: 'create a folder',
+        required: ['name'],
+        input: (a, client) => withZohoMailbox(a, client, 'name', 'parentFolderId'),
+      },
+      update_folder: {
+        procedure: 'zohoMail.updateFolder',
+        summary: 'rename (name) and/or move (parentFolderId) a folder',
+        required: ['folderId'],
+        input: (a, client) => withZohoMailbox(a, client, 'folderId', 'name', 'parentFolderId'),
+      },
+      delete_folder: {
+        procedure: 'zohoMail.deleteFolder',
+        summary: 'delete a folder (confirm first)',
+        required: ['folderId'],
+        input: (a, client) => withZohoMailbox(a, client, 'folderId'),
+      },
+      create_label: {
+        procedure: 'zohoMail.createLabel',
+        summary: 'create a label',
+        required: ['name'],
+        input: (a, client) => withZohoMailbox(a, client, 'name', 'color'),
+      },
+      update_label: {
+        procedure: 'zohoMail.updateLabel',
+        summary: 'rename or recolour a label',
+        required: ['labelId'],
+        input: (a, client) => withZohoMailbox(a, client, 'labelId', 'name', 'color'),
+      },
+      delete_label: {
+        procedure: 'zohoMail.deleteLabel',
+        summary: 'delete a label (removes it from every message)',
+        required: ['labelId'],
+        input: (a, client) => withZohoMailbox(a, client, 'labelId'),
       },
     },
   },

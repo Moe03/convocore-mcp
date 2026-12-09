@@ -60,6 +60,8 @@ const EXPECTED_DOMAIN_TOOLS = [
   'agency_branding',
   'zoho_crm_records_read',
   'zoho_crm_records_write',
+  'zoho_mail_read',
+  'zoho_mail_write',
   'contacts_read',
   'contacts_write',
   'agent_backups_read',

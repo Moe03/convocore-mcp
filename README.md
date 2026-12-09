@@ -47,6 +47,7 @@ The server declares **tools only** (no MCP resources or prompts in code). Each s
 | Meta pages, SMS, email | 5 | `meta_pages_read`, `sms_numbers_read/write`, `email_channel_read/write` |
 | Integrations | 3 | `integrations_read` / `integrations_write` / `integrations_test` — every connection (Google Calendar, Outlook Calendar, Google Sheets, Airtable, Shopify, Calendly, Zoho CRM, Gmail, Outlook mail, Zoho Mail, Google Drive), assign / update / remove on agents, diagnose an agent's setup, and inspect or run the agent's real integration tools |
 | Zoho CRM records | 2 | `zoho_crm_records_read` / `zoho_crm_records_write` — list, search, COQL, get; create, update, upsert, delete, notes |
+| Zoho Mail | 2 | `zoho_mail_read` / `zoho_mail_write` - folders, labels, list, search, read; send, reply, forward, drafts, mark read, move, flag, labels, archive, delete (per-mailbox MCP access switch) |
 | Contacts | 2 | `contacts_read` / `contacts_write` — cross-channel identities |
 | Agent backups | 2 | `agent_backups_read` / `agent_backups_write` — backup, restore, revert prompt, prompt caching |
 | Code tools & sharing | 2 | `code_tools`, `tool_sharing` |

@@ -238,6 +238,8 @@ export const TOOL_TITLES: Record<string, string> = {
   custom_metrics_write: 'Manage custom metrics',
   zoho_crm_records_read: 'Read Zoho CRM records',
   zoho_crm_records_write: 'Manage Zoho CRM records',
+  zoho_mail_read: 'Read Zoho Mail mailbox',
+  zoho_mail_write: 'Send and manage Zoho Mail',
   integrations_read: 'Read integrations',
   integrations_write: 'Manage integrations',
   integrations_test: 'Test integrations',
@@ -288,6 +290,7 @@ export const OPEN_WORLD_TOOLS = new Set([
   'call_outcomes_write',
   'whatsapp_campaigns_write',
   'email_channel_write',
+  'zoho_mail_write',
   'notification_email',
   'sms_numbers_write',
 ]);

@@ -167,7 +167,11 @@ describe('gateway-backed tools', () => {
       query: 'select id from Leads where id is not null', recordId: '1', recordIds: ['1'], records: [{ Last_Name: 'x' }],
       eventIds: ['e1'], all: true, includeAcknowledged: false, limit: 10,
       title: 't', content: 'c', type: 'google_calendar', settings: {}, formSubmitEmailsEnabled: true, branding: {}, kind: 'logo',
+      messageId: '1783539410820004700', folderId: '7077395000000008014', searchKey: 'invoice', to: ['a@b.com'], subject: 's',
+      draftId: '1783539410820006000', messageIds: ['1783539410820004700'], destFolderId: '7077395000000008018', flag: 'important',
+      labelIds: ['7077395000000040001'], labelId: '7077395000000040001', name: 'Leads',
     };
+    responses.set('zohoMail.listFolders', { folders: [{ folderId: '7077395000000008016', name: 'Drafts', type: 'Drafts' }] });
     let actions = 0;
     for (const tool of tools) {
       for (const action of tool.inputSchema.properties.action.enum) {
@@ -204,5 +208,47 @@ describe('zoho crm record tools', () => {
     assert.equal(out.success, false);
     assert.match(out.message, /zc2 \(Other\)/);
     responses.delete('zohoCrm.listConnections');
+  });
+});
+
+describe('zoho mail tools', () => {
+  it('use the only mailbox with MCP access on, and map each update action to its op', async () => {
+    responses.set('zohoMail.listConnections', [
+      { id: 'zm-off', email: 'off@x.com', mcpAccess: false },
+      { id: 'zm-on', email: 'admin@voiceglow.org', mcpAccess: true },
+    ]);
+    calls.length = 0;
+    await call('zoho_mail_read', { action: 'list_messages', status: 'unread', limit: 5 });
+    assert.deepEqual(calls.map((c) => c.procedure), ['zohoMail.listConnections', 'zohoMail.listMessages']);
+    assert.deepEqual(calls[1].input, { connectionId: 'zm-on', status: 'unread', limit: 5 });
+
+    await call('zoho_mail_write', { action: 'move', messageIds: ['1'], destFolderId: '2' });
+    assert.deepEqual(calls[calls.length - 1].input, { connectionId: 'zm-on', messageIds: ['1'], destFolderId: '2', op: 'move' });
+
+    await call('zoho_mail_write', { action: 'mark_read', messageIds: ['1'] });
+    assert.equal(calls[calls.length - 1].input.op, 'mark_read');
+    responses.delete('zohoMail.listConnections');
+  });
+
+  it('explain how to turn MCP access on when no mailbox allows it', async () => {
+    responses.set('zohoMail.listConnections', [{ id: 'zm-off', email: 'off@x.com', mcpAccess: false }]);
+    calls.length = 0;
+    const out = await call('zoho_mail_read', { action: 'list_folders' });
+    assert.equal(out.success, false);
+    assert.match(out.message, /Allow MCP access/);
+    assert.match(out.message, /off@x\.com/);
+    assert.deepEqual(calls.map((c) => c.procedure), ['zohoMail.listConnections']);
+    responses.delete('zohoMail.listConnections');
+  });
+
+  it('delete_draft finds the Drafts folder', async () => {
+    responses.set('zohoMail.listFolders', { folders: [{ folderId: '99', name: 'Drafts', type: 'Drafts' }] });
+    calls.length = 0;
+    await call('zoho_mail_write', { action: 'delete_draft', connectionId: 'zm-on', draftId: '555' });
+    assert.deepEqual(calls[1], {
+      method: 'POST',
+      procedure: 'zohoMail.deleteMessages',
+      input: { connectionId: 'zm-on', folderId: '99', messageIds: ['555'] },
+    });
   });
 });
