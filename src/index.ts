@@ -904,8 +904,12 @@ const DeleteConversationSchema = z.object({
   convoId: z.string().describe('The conversation ID'),
 });
 
+const FLATTEN_EXPORT_DESCRIPTION =
+  'true: every message of every session (earlier restarts included) in data.turns, oldest first, each turn tagged with session (0 = oldest); metadata.sessions is then empty. Default false: earlier sessions in metadata.sessions, the current one in turns.';
+
 const ExportAllConversationsSchema = z.object({
   agentId: z.string().describe('The agent ID to export conversations from'),
+  flatten: z.boolean().optional().describe(FLATTEN_EXPORT_DESCRIPTION),
   format: z.enum(['json', 'csv']).optional().default('json').describe('Export format'),
   limit: z.number().int().min(1).optional().describe('Max conversations to export in this page'),
   sort: z.string().optional().describe('Sort order (API-defined, e.g. newest)'),
@@ -925,6 +929,7 @@ const ExportConversationSchema = z.object({
   agentId: z.string().describe('The agent ID'),
   convoId: z.string().describe('The conversation ID'),
   format: z.enum(['json', 'csv']).optional().default('json').describe('Export format'),
+  flatten: z.boolean().optional().describe(FLATTEN_EXPORT_DESCRIPTION),
 });
 
 const AssignConversationSchema = z.object({
@@ -3983,6 +3988,7 @@ const coreTools: Tool[] = [
           items: { type: 'string' },
           description: 'If set, export only these conversation IDs',
         },
+        flatten: { type: 'boolean', description: FLATTEN_EXPORT_DESCRIPTION },
       },
       required: ['agentId'],
     },
@@ -4007,6 +4013,7 @@ const coreTools: Tool[] = [
           enum: ['json', 'csv'],
           description: 'Export format (default: json)',
         },
+        flatten: { type: 'boolean', description: FLATTEN_EXPORT_DESCRIPTION },
       },
       required: ['agentId', 'convoId'],
     },
@@ -5836,6 +5843,7 @@ const handleCallTool = async (request: CallToolRequest) => {
             toTs: validated.toTs,
             cursor: validated.cursor,
             convoIds: validated.convoIds,
+            flatten: validated.flatten,
           }
         );
         return {
@@ -5853,7 +5861,8 @@ const handleCallTool = async (request: CallToolRequest) => {
         const result = await getActiveClient().exportConversation(
           validated.agentId,
           validated.convoId,
-          validated.format
+          validated.format,
+          validated.flatten
         );
         return {
           content: [

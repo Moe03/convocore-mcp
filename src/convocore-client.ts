@@ -848,19 +848,18 @@ export class ConvocoreClient {
       toTs?: number;
       cursor?: string;
       convoIds?: string[];
+      flatten?: boolean;
     }
   ): Promise<any> {
     const params = new URLSearchParams({ format });
+    if (options?.flatten) params.set('flatten', 'true');
     if (options?.limit != null) params.set('limit', String(options.limit));
     if (options?.sort) params.set('sort', options.sort);
     if (options?.fromTs != null) params.set('fromTs', String(options.fromTs));
     if (options?.toTs != null) params.set('toTs', String(options.toTs));
     if (options?.cursor) params.set('cursor', options.cursor);
-    if (options?.convoIds?.length) {
-      for (const id of options.convoIds) {
-        params.append('convoIds', id);
-      }
-    }
+    // The API takes one comma-separated convoIds value (a repeated param is not a z.string()).
+    if (options?.convoIds?.length) params.set('convoIds', options.convoIds.join(','));
     return this.request<any>(`/agents/${agentId}/convos/export?${params.toString()}`);
   }
 
@@ -870,9 +869,11 @@ export class ConvocoreClient {
   async exportConversation(
     agentId: string,
     convoId: string,
-    format: 'json' | 'csv' = 'json'
+    format: 'json' | 'csv' = 'json',
+    flatten?: boolean
   ): Promise<any> {
     const params = new URLSearchParams({ format });
+    if (flatten) params.set('flatten', 'true');
     return this.request<any>(
       `/agents/${agentId}/convos/${convoId}/export?${params.toString()}`
     );
@@ -2025,11 +2026,12 @@ export class ConvocoreClient {
 
   async updateAgentTool(
     toolId: string,
-    tool: Record<string, unknown>
+    tool: Record<string, unknown>,
+    agentId?: string
   ): Promise<any> {
     return this.request(`/tools/${encodeURIComponent(toolId)}`, {
       method: 'PATCH',
-      body: JSON.stringify({ tool }),
+      body: JSON.stringify(agentId ? { agentId, tool } : { tool }),
     });
   }
 

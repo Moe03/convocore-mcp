@@ -18,6 +18,10 @@ const AgentToolBody = z
     toolsSettings: z.unknown().optional(),
     fields: z.array(z.record(z.unknown())).optional(),
     channels: z.array(z.string()).optional(),
+    // Built-in human-handoff tool only (toolId "human-handoff" + agentId).
+    notifyEmails: z.union([z.string(), z.array(z.string())]).nullable().optional(),
+    includeWorkspaceEmails: z.boolean().nullable().optional(),
+    notifyWhatsappNumbers: z.union([z.string(), z.array(z.string())]).nullable().optional(),
   })
   .passthrough();
 
@@ -56,6 +60,7 @@ async function attachToolToStartNode(agentId: string, toolId: string) {
 }
 const UpdateSchema = z.object({
   toolId: z.string(),
+  agentId: z.string().optional(),
   tool: AgentToolBody,
 });
 const DeleteSchema = z.object({ toolId: z.string() });
@@ -129,7 +134,11 @@ const tools: Tool[] = [
   {
     name: 'update_agent_tool',
     description:
-      'Patch an existing Convocore agent HTTP tool by toolId. Pass only fields to change inside tool{}.',
+      'Patch an existing Convocore agent tool by toolId. Pass only fields to change inside tool{}. ' +
+      'For a built-in tool (human-handoff, google-calendar, web-search, ...) pass its id as toolId plus agentId; ' +
+      'the change is saved on that agent, the same place the dashboard saves it. ' +
+      'human-handoff takes notifyEmails, includeWorkspaceEmails and notifyWhatsappNumbers (WhatsApp alert numbers, ' +
+      'international format, comma separated or a list; needs WhatsApp alerts on in the workspace settings).',
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -139,8 +148,16 @@ const tools: Tool[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        toolId: { type: 'string' },
-        tool: { type: 'object' },
+        toolId: { type: 'string', description: 'Tool id, or a built-in tool id such as "human-handoff".' },
+        agentId: {
+          type: 'string',
+          description: 'Required when toolId is a built-in tool: the agent whose settings for it change.',
+        },
+        tool: {
+          type: 'object',
+          description:
+            'Fields to change. human-handoff: { notifyWhatsappNumbers, notifyEmails, includeWorkspaceEmails, description }.',
+        },
       },
       required: ['toolId', 'tool'],
     },
@@ -197,7 +214,7 @@ export const agentToolsModule: ToolModule = {
     }),
     update_agent_tool: wrapHandler('update_agent_tool', async (args) => {
       const v = UpdateSchema.parse(args);
-      return getActiveClient().updateAgentTool(v.toolId, v.tool);
+      return getActiveClient().updateAgentTool(v.toolId, v.tool, v.agentId);
     }),
     delete_agent_tool: wrapHandler('delete_agent_tool', async (args) => {
       const v = DeleteSchema.parse(args);
