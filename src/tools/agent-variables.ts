@@ -14,18 +14,19 @@ const VariableBody = z
     required: z.boolean().optional(),
     reusable: z.boolean().optional(),
     isEnv: z.boolean().optional(),
+    isSecret: z.boolean().nullable().optional(),
     isSystem: z.boolean().optional(),
     isGlobal: z.boolean().optional(),
   })
   .passthrough();
 
-const ENV_VALUE_MASK = '•••••••• (hidden — environment variable)';
+const ENV_VALUE_MASK = '•••••••• (hidden: secret or environment variable)';
 
 /**
- * Environment variables usually hold API keys. Never hand their values back to the
- * model: mask value/defaultValue on every variable flagged isEnv, at any depth.
+ * Environment and secret variables hold API keys. Never hand their values back to the
+ * model: mask value/defaultValue on every variable flagged isEnv or isSecret, at any depth.
  */
-function maskEnvVariableValues<T>(payload: T): T {
+export function maskEnvVariableValues<T>(payload: T): T {
   if (Array.isArray(payload)) {
     return payload.map((entry) => maskEnvVariableValues(entry)) as unknown as T;
   }
@@ -35,7 +36,7 @@ function maskEnvVariableValues<T>(payload: T): T {
   for (const [key, value] of Object.entries(record)) {
     out[key] = maskEnvVariableValues(value);
   }
-  if (record.isEnv === true) {
+  if (record.isEnv === true || record.isSecret === true) {
     for (const key of ['value', 'defaultValue'] as const) {
       const current = record[key];
       if (current !== undefined && current !== null && current !== '') {
@@ -62,7 +63,7 @@ const tools: Tool[] = [
   {
     name: 'list_agent_variables',
     description:
-      'List variables on a Convocore agent (env/global/system keys used in prompts and tools). Not MCP variables. Values of environment variables (isEnv) are masked. To trial overrides in a chat turn use interact_with_agent with variablesOverrides / initNodesOptions.',
+      'List variables on a Convocore agent (env/global/system keys used in prompts and tools). Not MCP variables. Values of environment (isEnv) and secret (isSecret) variables are masked. To trial overrides in a chat turn use interact_with_agent with variablesOverrides / initNodesOptions.',
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -77,7 +78,7 @@ const tools: Tool[] = [
   },
   {
     name: 'get_agent_variable',
-    description: 'Get one Convocore agent variable by variableId. The value of an environment variable (isEnv) is masked.',
+    description: 'Get one Convocore agent variable by variableId. The value of an environment (isEnv) or secret (isSecret) variable is masked.',
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -93,9 +94,10 @@ const tools: Tool[] = [
   {
     name: 'create_agent_variable',
     description:
-      'Add a variable to a Convocore agent. Typical fields: key, type, defaultValue, description, in (body|query|header|path), required, isEnv, isGlobal. ' +
+      'Add a variable to a Convocore agent. Typical fields: key, type, defaultValue, description, in (body|query|header|path), required, isEnv, isSecret, isGlobal. ' +
       'AI inputs: the model fills them; list their ids in a tool variablesIds. An optional input that is not filled sends its defaultValue. ' +
-      'Environment variables (isEnv: true) hold fixed config/secrets: the value is stored in defaultValue, is never shown to the model, and is referenced in a tool request as {{var:VARIABLE_ID}} — do not add them to variablesIds. ' +
+      'Environment variables (isEnv: true) hold fixed config/secrets: the value is stored in defaultValue and is referenced in a tool request as {{var:VARIABLE_ID}} — do not add them to variablesIds. ' +
+      'Set isSecret: true on any API key, token or password: a secret value is sent to tools but never shown to the agent\'s AI model (prompts, captured info, tool results). A variable sent in a tool request header is secret automatically; isSecret: false opts out. ' +
       'To keep a secret out of this chat, create it with a placeholder defaultValue and have the owner enter the real value in the dashboard: open the tool editor, type { in a request field (or use Variables), open the variable, keep ENV on and fill "Value". Responses mask env values.',
     annotations: {
       readOnlyHint: false,
@@ -114,7 +116,7 @@ const tools: Tool[] = [
   },
   {
     name: 'update_agent_variable',
-    description: 'Patch an existing Convocore agent variable by variableId. Pass only fields to change. Never send back a masked env value as defaultValue — omit it to keep the stored value.',
+    description: 'Patch an existing Convocore agent variable by variableId. Pass only fields to change. Never send back a masked env/secret value as defaultValue — omit it to keep the stored value. Set isSecret: true to hide an API key from the agent\'s AI model.',
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
