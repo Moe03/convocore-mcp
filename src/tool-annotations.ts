@@ -181,6 +181,8 @@ export const TOOL_TITLES: Record<string, string> = {
   call_outcomes_write: 'Manage Do Not Call list and callbacks',
   sms_numbers_read: 'Read SMS numbers',
   sms_numbers_write: 'Manage SMS numbers',
+  sip_numbers_read: 'Read SIP trunk numbers',
+  sip_numbers_write: 'Manage SIP trunk numbers',
 
   // Channels
   get_channel_integration_spec: 'Get channel integration spec',
@@ -293,6 +295,7 @@ export const OPEN_WORLD_TOOLS = new Set([
   'zoho_mail_write',
   'notification_email',
   'sms_numbers_write',
+  'sip_numbers_write',
 ]);
 
 /** Fill in title (and hints for core tools) without overriding what a tool already declares; openWorldHint is set here. */

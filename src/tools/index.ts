@@ -27,6 +27,7 @@ import { usageModule } from './usage.js';
 import { leadsModule } from './leads.js';
 import { orgsModule } from './orgs.js';
 import { outboundModule } from './outbound.js';
+import { sipNumbersModule } from './sip-numbers.js';
 import { testingModule } from './testing.js';
 import { whatsappModule } from './whatsapp.js';
 
@@ -48,6 +49,7 @@ const BASE_MODULES: ToolModule[] = [
   campaignsModule,
   callLogsModule,
   outboundModule,
+  sipNumbersModule,
   customMetricsModule,
   leadGroupsModule,
   foldersModule,

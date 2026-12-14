@@ -51,6 +51,8 @@ const EXPECTED_DOMAIN_TOOLS = [
   'meta_pages_read',
   'sms_numbers_read',
   'sms_numbers_write',
+  'sip_numbers_read',
+  'sip_numbers_write',
   'email_channel_read',
   'email_channel_write',
   'integrations_read',
