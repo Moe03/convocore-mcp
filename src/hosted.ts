@@ -15,6 +15,7 @@
  * Stdio / npx entrypoint (dist/index.js) is unchanged.
  */
 
+import { RegionDetectionError, resolveApiRegion } from './region-detect.js';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -291,9 +292,14 @@ async function createSession(
   extraApiHeaders?: Record<string, string>,
   grayLabel = false
 ): Promise<SessionRecord> {
+  // The session keeps the region for its whole life: explicit (?region= / X-Convocore-Region), the client
+  // token's own region, or the region that owns the secret (detected once, never a silent EU default).
+  const sessionRegion = grayLabel
+    ? regionFromClientToken(workspaceSecret)
+    : await resolveApiRegion(workspaceSecret, apiRegion);
   const config = buildConfig({
     workspaceSecret,
-    apiRegion: grayLabel ? regionFromClientToken(workspaceSecret) : apiRegion,
+    apiRegion: sessionRegion,
     extraApiHeaders: grayLabel ? undefined : extraApiHeaders,
     clientScoped: grayLabel,
   });
@@ -327,7 +333,7 @@ async function createSession(
       sanitizeWorkspaceName(displayHints?.workspaceName) ||
       (await resolveWorkspaceName({
         workspaceSecret,
-        apiRegion,
+        apiRegion: sessionRegion,
         workspaceId: config.workspaceId,
       }));
     displayName = formatMcpDisplayName({
@@ -460,6 +466,11 @@ async function resolveSession(
     );
   } catch (error) {
     if (error instanceof GrayLabelAuthError) {
+      sendUnauthorized(req, res, error.message);
+      return null;
+    }
+    if (error instanceof RegionDetectionError) {
+      console.error('[hosted] region detection failed:', error.message);
       sendUnauthorized(req, res, error.message);
       return null;
     }

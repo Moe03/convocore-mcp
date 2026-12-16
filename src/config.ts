@@ -14,6 +14,11 @@ export type ConvocoreConfigOptions = {
   clientScoped?: boolean;
 };
 
+/** API base URL of a region. */
+export function regionBaseUrl(apiRegion: 'eu-gcp' | 'na-gcp'): string {
+  return apiRegion === 'na-gcp' ? 'https://na-gcp-api.vg-stuff.com/v3' : 'https://eu-gcp-api.vg-stuff.com/v3';
+}
+
 export function buildConfig(options: ConvocoreConfigOptions): ConvocoreConfig {
   const apiRegion = (options.apiRegion || process.env.CONVOCORE_API_REGION || 'eu-gcp') as
     | 'eu-gcp'
@@ -26,11 +31,7 @@ export function buildConfig(options: ConvocoreConfigOptions): ConvocoreConfig {
     process.env.CONVOCORE_WORKSPACE_ID?.trim() ||
     undefined;
 
-  const baseUrl =
-    baseUrlOverride ||
-    (apiRegion === 'na-gcp'
-      ? 'https://na-gcp-api.vg-stuff.com/v3'
-      : 'https://eu-gcp-api.vg-stuff.com/v3');
+  const baseUrl = baseUrlOverride || regionBaseUrl(apiRegion);
 
   return {
     workspaceSecret: options.workspaceSecret,

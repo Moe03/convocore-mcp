@@ -13,6 +13,7 @@
  * When present → redirect (or one-click Connect). No paste form.
  */
 
+import { detectApiRegion } from './region-detect.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extractSecretFromConnectorUrl, isOfficialMcpHost } from './connector-url.js';
@@ -186,6 +187,11 @@ async function resolveClient(clientId: string): Promise<RegisteredClient | undef
 type SecretValidator = (secret: string, region?: string) => Promise<boolean>;
 
 const defaultSecretValidator: SecretValidator = async (secret, region) => {
+  if (region !== 'na-gcp' && region !== 'eu-gcp') {
+    // No region given: ask both (this also caches the owning region for the session that follows).
+    const detected = await detectApiRegion(secret).catch(() => null);
+    return detected?.status !== 'rejected';
+  }
   try {
     const config = buildConfig({
       workspaceSecret: secret,
