@@ -148,11 +148,7 @@ function extractAgentIdFromPayload(payload: unknown): string | null {
   return null;
 }
 
-// Initialize stdio/default API client when WORKSPACE_SECRET is set (stdio / optional hosted fallback).
-if (process.env.WORKSPACE_SECRET) {
-  const defaultConfig = getConfig();
-  initDefaultRequestContext(new ConvocoreClient(defaultConfig), defaultConfig);
-}
+// The stdio default API client is set in startStdioTransport (after detecting the workspace's region).
 const templateIdempotencyStore = new TemplateIdempotencyStore();
 
 // Define tool schemas
@@ -6861,7 +6857,8 @@ async function startStdioTransport() {
         'clients send Authorization: Bearer <WORKSPACE_SECRET> on each request.'
     );
   }
-  const defaultConfig = getConfig();
+  const defaultConfig = await getConfig();
+  console.error(`Convocore MCP: workspace region ${defaultConfig.apiRegion} (${defaultConfig.baseUrl})`);
   initDefaultRequestContext(new ConvocoreClient(defaultConfig), defaultConfig);
 
   printTelemetryNoticeOnce();

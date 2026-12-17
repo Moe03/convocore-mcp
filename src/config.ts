@@ -3,6 +3,7 @@
  */
 
 import { ConvocoreConfig } from './types.js';
+import { resolveApiRegion } from './region-detect.js';
 
 export type ConvocoreConfigOptions = {
   workspaceSecret: string;
@@ -44,13 +45,26 @@ export function buildConfig(options: ConvocoreConfigOptions): ConvocoreConfig {
   };
 }
 
-export function getConfig(): ConvocoreConfig {
-  const workspaceSecret = process.env.WORKSPACE_SECRET;
+/** CONVOCORE_API_REGION as an API region ("na-gcp"/"na", "eu-gcp"/"eu"), or undefined when unset or unknown. */
+export function envApiRegion(value = process.env.CONVOCORE_API_REGION): 'eu-gcp' | 'na-gcp' | undefined {
+  const v = (value || '').trim().toLowerCase();
+  if (v === 'na-gcp' || v === 'na') return 'na-gcp';
+  if (v === 'eu-gcp' || v === 'eu') return 'eu-gcp';
+  return undefined;
+}
+
+/**
+ * Stdio / npx config from WORKSPACE_SECRET. The region is CONVOCORE_API_REGION when set, else the region that owns
+ * the secret (detected like the hosted MCP, see region-detect.ts): never a silent EU default, which ran an NA
+ * workspace's every call on the EU API. Throws RegionDetectionError when the region cannot be determined.
+ */
+export async function getConfig(): Promise<ConvocoreConfig> {
+  const workspaceSecret = process.env.WORKSPACE_SECRET?.trim();
 
   if (!workspaceSecret) {
     throw new Error('WORKSPACE_SECRET environment variable is required');
   }
 
-  return buildConfig({ workspaceSecret });
+  const apiRegion = await resolveApiRegion(workspaceSecret, envApiRegion());
+  return buildConfig({ workspaceSecret, apiRegion });
 }
-

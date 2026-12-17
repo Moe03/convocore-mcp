@@ -108,3 +108,45 @@ describe('region-detect', () => {
     assert.equal(calls.length, 2);
   });
 });
+
+describe('stdio getConfig region', () => {
+  const saved = { ...process.env };
+  beforeEach(() => {
+    __resetRegionDetectionForTests();
+    delete process.env.CONVOCORE_API_REGION;
+    delete process.env.CONVOCORE_API_BASE_URL;
+  });
+  afterEach(() => {
+    __setRegionFetchForTests(null);
+    process.env = { ...saved };
+  });
+
+  it('without CONVOCORE_API_REGION an NA secret runs on the NA API (no EU default)', async () => {
+    const { getConfig } = await import('../dist/config.js');
+    process.env.WORKSPACE_SECRET = 'vg_stdio_na';
+    const calls = stubApi({ [NA]: { status: 200, region: 'na' }, [EU]: { status: 200, region: 'na' } });
+    const config = await getConfig();
+    assert.equal(config.apiRegion, 'na-gcp');
+    assert.equal(config.baseUrl, NA);
+    assert.equal(calls.length, 2);
+  });
+
+  it('CONVOCORE_API_REGION (also na/eu) is used as given, without probing', async () => {
+    const { getConfig, envApiRegion } = await import('../dist/config.js');
+    process.env.WORKSPACE_SECRET = 'vg_stdio_eu';
+    process.env.CONVOCORE_API_REGION = 'eu-gcp';
+    const calls = stubApi({});
+    assert.equal((await getConfig()).baseUrl, EU);
+    process.env.CONVOCORE_API_REGION = 'na';
+    assert.equal((await getConfig()).baseUrl, NA);
+    assert.equal(calls.length, 0);
+    assert.equal(envApiRegion('bogus'), undefined);
+  });
+
+  it('fails clearly instead of guessing when the region cannot be determined', async () => {
+    const { getConfig } = await import('../dist/config.js');
+    process.env.WORKSPACE_SECRET = 'vg_stdio_down';
+    stubApi({ [NA]: new Error('down'), [EU]: new Error('down') });
+    await assert.rejects(getConfig(), RegionDetectionError);
+  });
+});
