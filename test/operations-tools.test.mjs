@@ -336,7 +336,7 @@ describe('lead groups', () => {
     assert.deepEqual(requests.map(sent), ['GET /agents/a1/leads', 'PUT /agents/a1/groups/all']);
     assert.equal(out.leadsUngrouped, 1);
 
-    out = await call('lead_groups_write', { action: 'delete', agentId: 'a1', groupName: 'vip', deleteLeads: true });
+    out = await call('lead_groups_write', { action: 'delete', agentId: 'a1', groupName: 'vip', deleteLeads: true, confirm: true });
     assert.deepEqual(requests.map(sent), ['DELETE /agents/a1/leads/group']);
     assert.deepEqual(requests[0].query, { groupId: 'vip' });
   });

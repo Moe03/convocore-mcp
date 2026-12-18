@@ -379,15 +379,27 @@ export class ConvocoreClient {
 
   async listAgents(opts?: { limit?: number }): Promise<any> {
     const lim = opts?.limit;
-    const q =
-      typeof lim === 'number' && lim > 0
-        ? `?limit=${Math.min(Math.floor(lim), 500)}`
-        : '';
     // Client connections may not list the whole workspace; search is pinned to their agents.
     if (this.config.clientScoped) {
       return this.request<any>(`/agents/search?page=1&limit=${lim && lim > 0 ? Math.min(Math.floor(lim), 50) : 50}`);
     }
-    return this.request<any>(`/agents${q}`);
+    if (typeof lim !== 'number' || lim <= 0) return this.request<any>('/agents');
+    // The API returns at most 50 per page and rejects a bigger limit, so larger requests fetch pages together.
+    const want = Math.min(Math.floor(lim), 500);
+    if (want <= 50) return this.request<any>(`/agents?limit=${want}`);
+    const pages = Array.from({ length: Math.ceil(want / 50) }, (_, i) => i + 1);
+    const settled = await Promise.allSettled(pages.map((page) => this.request<any>(`/agents?page=${page}&limit=50`)));
+    const first = settled[0];
+    if (first.status === 'rejected') throw first.reason;
+    const results = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    const missing = pages.filter((_, i) => settled[i].status === 'rejected');
+    return {
+      ...first.value,
+      data: results.flatMap((r) => (Array.isArray(r?.data) ? r.data : [])).slice(0, want),
+      limit: want,
+      hasMore: missing.length > 0 || Boolean(results[results.length - 1]?.hasMore),
+      ...(missing.length ? { failedPages: missing } : {}),
+    };
   }
 
   /**
@@ -853,8 +865,9 @@ export class ConvocoreClient {
   ): Promise<any> {
     const params = new URLSearchParams({ format });
     if (options?.flatten) params.set('flatten', 'true');
-    if (options?.limit != null) params.set('limit', String(options.limit));
-    if (options?.sort) params.set('sort', options.sort);
+    // The API rejects limit above 100 and any sort other than desc / asc.
+    if (options?.limit != null) params.set('limit', String(Math.min(options.limit, 100)));
+    if (options?.sort) params.set('sort', /^(asc|oldest)/i.test(options.sort) ? 'asc' : 'desc');
     if (options?.fromTs != null) params.set('fromTs', String(options.fromTs));
     if (options?.toTs != null) params.set('toTs', String(options.toTs));
     if (options?.cursor) params.set('cursor', options.cursor);
@@ -916,7 +929,8 @@ export class ConvocoreClient {
   ): Promise<any> {
     const params = new URLSearchParams({
       page: page.toString(),
-      pageSize: pageSize.toString(),
+      // The API rejects pageSize above 50.
+      pageSize: Math.min(Math.max(1, Math.floor(pageSize)), 50).toString(),
     });
     return this.request<any>(`/agents/${agentId}/kb?${params.toString()}`);
   }

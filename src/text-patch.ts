@@ -169,7 +169,7 @@ export function applyExactStringReplace(
   if (exactCount === 1 || (exactCount > 1 && replaceAll)) {
     const updated = replaceAll
       ? content.split(oldString).join(newString)
-      : content.replace(oldString, newString);
+      : content.replace(oldString, () => newString);
     return {
       ok: true,
       updated,
@@ -195,7 +195,7 @@ export function applyExactStringReplace(
       // Prefer patching the LF-normalized document so we don't reintroduce \r noise.
       const updated = replaceAll
         ? contentLf.split(oldLf).join(newLf)
-        : contentLf.replace(oldLf, newLf);
+        : contentLf.replace(oldLf, () => newLf);
       return {
         ok: true,
         updated,

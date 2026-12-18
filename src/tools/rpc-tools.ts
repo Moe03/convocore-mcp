@@ -16,12 +16,15 @@ import {
   READ_ANNOTATIONS,
   WRITE_ANNOTATIONS,
 } from './helpers.js';
+import { CAUTION, CONFIRM_PROPERTY, requireConfirm } from './caution.js';
 
 export type RpcAction = {
   procedure: string;
   /** One line shown to the model for this action. */
   summary: string;
   required?: string[];
+  /** Bulk delete: the call must carry confirm=true. */
+  confirm?: boolean;
   /** Shape the tool arguments into the procedure input. Defaults to passing them through. */
   input?: (
     args: Record<string, any>,
@@ -33,6 +36,8 @@ export type RpcToolSpec = {
   name: string;
   kind: 'read' | 'write';
   description: string;
+  /** Deletes data or costs money: the standard caution line is appended to the description. */
+  caution?: boolean;
   actions: Record<string, RpcAction>;
   /** JSON-schema properties besides action and mode. */
   properties: Record<string, unknown>;
@@ -53,15 +58,22 @@ export function buildRpcTool(spec: RpcToolSpec): { tool: Tool; handler: ToolHand
     })
     .join(' | ');
 
+  const needsConfirm = Object.values(spec.actions).some((action) => action.confirm);
+  const properties: Record<string, unknown> = {
+    ...spec.properties,
+    ...(needsConfirm ? { confirm: CONFIRM_PROPERTY } : {}),
+  };
+  const validKeys = ['action', ...Object.keys(properties), 'mode'];
+
   const tool: Tool = {
     name: spec.name,
-    description: `${spec.description} Actions: ${actionLines}`,
+    description: `${spec.description} Actions: ${actionLines}${spec.caution ? ` ${CAUTION}` : ''}`,
     annotations: spec.kind === 'read' ? READ_ANNOTATIONS : WRITE_ANNOTATIONS,
     inputSchema: {
       type: 'object',
       properties: {
         action: { type: 'string', enum: actionNames },
-        ...spec.properties,
+        ...properties,
         mode: LightModeProperty,
       },
       required: ['action', ...(spec.required || [])],
@@ -76,6 +88,21 @@ export function buildRpcTool(spec: RpcToolSpec): { tool: Tool; handler: ToolHand
     if (!definition) {
       throw new Error(`Unknown action "${action}". Use one of: ${actionNames.join(', ')}`);
     }
+    // A misspelt argument (dry_run for dryRun) must never be silently dropped.
+    const unknown = Object.keys(args).filter((key) => !validKeys.includes(key));
+    if (unknown.length > 0) {
+      throw new Error(
+        `Unknown argument${unknown.length > 1 ? 's' : ''} ${unknown.join(', ')} for ${spec.name}. Valid keys: ${validKeys.join(', ')}.`
+      );
+    }
+    // The API rejects (or silently cuts) page sizes above its maximum.
+    for (const [key, schema] of Object.entries(properties)) {
+      const max = (schema as { maximum?: number }).maximum;
+      const value = (args as Record<string, unknown>)[key];
+      if (max !== undefined && typeof value === 'number' && value > max) {
+        (args as Record<string, unknown>)[key] = max;
+      }
+    }
     const missing = [...(spec.required || []), ...(definition.required || [])].filter((field) => {
       const value = (args as Record<string, unknown>)[field];
       return value === undefined || value === null || value === '';
@@ -83,8 +110,9 @@ export function buildRpcTool(spec: RpcToolSpec): { tool: Tool; handler: ToolHand
     if (missing.length > 0) {
       throw new Error(`${missing.join(', ')} ${missing.length > 1 ? 'are' : 'is'} required for action=${action}`);
     }
+    if (definition.confirm) requireConfirm(action, (args as Record<string, unknown>).confirm);
     const client = getActiveClient();
-    const input = definition.input ? await definition.input(args, client) : args;
+    const input = definition.input ? await definition.input(args, client) : Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'confirm'));
     return applyLightMode(mode, await client.rpc(definition.procedure, input));
   });
 

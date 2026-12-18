@@ -2,26 +2,132 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { type ToolModule, wrapHandler } from './helpers.js';
 
+const QUERY_HELP =
+  'What you want to do, in a few words (e.g. "book a call back", "upload a pdf to the knowledge base"). Whole words are matched; filler words are ignored.';
+const DETAIL_HELP = 'names = names only; brief (default) = name and description; schema = full tool definition.';
+
+const DOMAINS = [
+  'orgs',
+  'clients',
+  'agency',
+  'leads',
+  'tools',
+  'variables',
+  'kb',
+  'testing',
+  'clone',
+  'conversations',
+  'agents',
+  'voice',
+  'campaigns',
+  'channels',
+] as const;
+const DOMAIN_HELP = `Optional area to favour: ${DOMAINS.join(', ')}.`;
+
 const SearchSchema = z.object({
-  query: z
-    .string()
-    .min(1)
-    .describe('Keyword(s) to match against tool names and descriptions.'),
-  detail: z
-    .enum(['names', 'brief', 'schema'])
-    .optional()
-    .default('brief')
-    .describe(
-      'names=name list only; brief=name+description; schema=full tool definition.'
-    ),
+  query: z.string().min(1).describe(QUERY_HELP),
+  detail: z.enum(['names', 'brief', 'schema']).optional().default('brief').describe(DETAIL_HELP),
   limit: z.number().int().min(1).max(50).optional().default(20),
-  domain: z
-    .string()
-    .optional()
-    .describe(
-      'Optional domain hint: orgs, clients, agency, leads, tools, variables, kb, testing, clone, conversations, agents, voice.'
-    ),
+  domain: z.string().optional().describe(DOMAIN_HELP),
 });
+
+/** Matched against tool names only: descriptions mention too many other areas to be a useful signal. */
+const DOMAIN_HINTS: Record<(typeof DOMAINS)[number], string[]> = {
+  orgs: ['orgs_'],
+  clients: ['clients_'],
+  agency: ['agency_'],
+  leads: ['lead'],
+  tools: ['agent_tool', 'code_tools', 'tool_sharing', 'mcp_connection'],
+  variables: ['agent_variable'],
+  kb: ['kb'],
+  testing: ['test_agent', 'auto_test', 'interact_with_agent'],
+  clone: ['clone_agent'],
+  conversations: ['conversation', 'send_channel'],
+  agents: ['agent'],
+  voice: ['voice', 'twilio', 'sip_', 'outbound_call', 'agent_phone', 'call_'],
+  campaigns: ['campaigns'],
+  channels: ['channel', 'whatsapp', 'sms', 'email', 'meta_', 'sip_'],
+};
+
+const STOPWORDS = new Set(
+  'a an the to of in on at for my me i we our you your it its is are be am do does did how can could would should will with and or from this that these those please want need some all any new use using get set via into about'.split(
+    ' '
+  )
+);
+
+/** Words people use for something the catalog names differently. */
+const SYNONYMS: Record<string, string[]> = {
+  callback: ['callbacks'],
+  book: ['schedule'],
+  broadcast: ['campaign'],
+  kb: ['knowledge'],
+  knowledge: ['kb'],
+  upload: ['create', 'import'],
+  pdf: ['doc', 'document'],
+  document: ['doc'],
+  file: ['doc', 'pdf'],
+  website: ['url'],
+  remove: ['delete'],
+  text: ['sms'],
+  contact: ['lead'],
+};
+
+const singular = (word: string) =>
+  word.length > 3 ? word.replace(/ies$/, 'y').replace(/([^s])s$/, '$1') : word;
+
+/** Whole words only: names split on "_", text on anything that is not a letter or digit. */
+const words = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/call[\s_-]*backs?\b/g, 'callback')
+    .replace(/knowledge[\s_-]*bases?\b/g, 'kb')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .map(singular);
+
+function queryTerms(query: string): string[] {
+  const all = [...new Set(words(query))];
+  const meaningful = all.filter((w) => w.length > 1 && !STOPWORDS.has(w));
+  return meaningful.length > 0 ? meaningful : all;
+}
+
+/**
+ * Rank by how many of the query words a tool covers. Name hits beat description hits, rare words
+ * beat common ones, and a synonym counts for a little less than the word itself.
+ */
+function rank(catalog: Tool[], query: string, domain?: string): Array<{ tool: Tool; score: number }> {
+  const indexed = catalog.map((tool) => ({
+    tool,
+    name: new Set(words(tool.name)),
+    text: new Set(words(tool.description || '')),
+  }));
+  const terms = queryTerms(query).map((term) =>
+    [term, ...(SYNONYMS[term] || []).map(singular)].map((word, i) => {
+      const found = indexed.filter((t) => t.name.has(word) || t.text.has(word)).length;
+      return { word, weight: (i === 0 ? 1 : 0.7) * Math.log(1 + indexed.length / (1 + found)) };
+    })
+  );
+  const hints = domain ? DOMAIN_HINTS[domain as (typeof DOMAINS)[number]] || [domain] : [];
+
+  return indexed
+    .map(({ tool, name, text }) => {
+      let score = 0;
+      let covered = 0;
+      for (const variants of terms) {
+        const best = Math.max(
+          0,
+          ...variants.map(({ word, weight }) => weight * (name.has(word) ? 3 : text.has(word) ? 1.5 : 0))
+        );
+        score += best;
+        if (best > 0) covered += 1;
+      }
+      score *= covered;
+      if (hints.some((h) => tool.name.toLowerCase().includes(h))) score = score * 1.5 + 4;
+      return { tool, score: Math.round(score * 10) / 10 };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score);
+}
 
 /**
  * Progressive discovery helper — hosts often load every tool schema into context;
@@ -43,13 +149,10 @@ export function createSearchCatalogModule(
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string' },
-        detail: {
-          type: 'string',
-          enum: ['names', 'brief', 'schema'],
-        },
-        limit: { type: 'number' },
-        domain: { type: 'string' },
+        query: { type: 'string', description: QUERY_HELP },
+        detail: { type: 'string', enum: ['names', 'brief', 'schema'], description: DETAIL_HELP },
+        limit: { type: 'number', description: 'Most tools to return, 1-50. Default 20.' },
+        domain: { type: 'string', description: DOMAIN_HELP },
       },
       required: ['query'],
     },
@@ -60,47 +163,8 @@ export function createSearchCatalogModule(
     handlers: {
       search_mcp_tools: wrapHandler('search_mcp_tools', async (args) => {
         const v = SearchSchema.parse(args);
-        const catalog = getCatalog();
-        const q = v.query.toLowerCase();
         const domain = v.domain?.toLowerCase().trim();
-
-        const domainHints: Record<string, string[]> = {
-          orgs: ['orgs_', 'org'],
-          clients: ['clients_'],
-          agency: ['agency_'],
-          leads: ['leads_'],
-          tools: ['agent_tool', 'test_agent_tool', 'list_agent_tools'],
-          variables: ['agent_variable'],
-          kb: ['kb_', 'search_kb', 'create_kb', 'import_file_to_kb'],
-          testing: ['test_agent', 'auto_test', 'interact_with_agent'],
-          clone: ['clone_agent'],
-          conversations: ['conversation', 'send_channel'],
-          agents: ['agent', 'create_agent', 'get_agent', 'update_agent'],
-          voice: ['voice', 'twilio'],
-        };
-
-        const scored = catalog
-          .map((t) => {
-            const name = t.name.toLowerCase();
-            const desc = (t.description || '').toLowerCase();
-            let score = 0;
-            for (const token of q.split(/\s+/).filter(Boolean)) {
-              if (name.includes(token)) score += 5;
-              if (desc.includes(token)) score += 2;
-            }
-            if (domain) {
-              const hints = domainHints[domain] || [domain];
-              if (hints.some((h) => name.includes(h) || desc.includes(h))) {
-                score += 4;
-              } else {
-                score -= 1;
-              }
-            }
-            return { tool: t, score };
-          })
-          .filter((x) => x.score > 0)
-          .sort((a, b) => b.score - a.score)
-          .slice(0, v.limit);
+        const scored = rank(getCatalog(), v.query, domain).slice(0, v.limit);
 
         const matches = scored.map(({ tool: t, score }) => {
           if (v.detail === 'names') return { name: t.name, score };

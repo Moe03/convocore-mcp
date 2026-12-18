@@ -15,6 +15,7 @@ import {
   ListModeField,
   ListModeSchemaDescribe,
 } from './helpers.js';
+import { cautioned } from './caution.js';
 
 const OrgsReadSchema = z
   .object({
@@ -196,7 +197,7 @@ const tools: Tool[] = [
 ];
 
 export const orgsModule: ToolModule = {
-  tools,
+  tools: cautioned(tools, 'orgs_write'),
   handlers: {
     orgs_read: wrapHandler('orgs_read', async (args) => {
       const v = OrgsReadSchema.parse(args);

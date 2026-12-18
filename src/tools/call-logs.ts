@@ -11,6 +11,7 @@ import {
   READ_ANNOTATIONS,
   WRITE_ANNOTATIONS,
 } from './helpers.js';
+import { cautioned } from './caution.js';
 
 const CALL_TYPES = ['web', 'inbound', 'outbound'] as const;
 
@@ -114,7 +115,7 @@ function listQuery(v: z.infer<typeof ReadSchema>) {
 }
 
 export const callLogsModule: ToolModule = {
-  tools,
+  tools: cautioned(tools, 'call_logs_write'),
   handlers: {
     call_logs_read: wrapHandler('call_logs_read', async (args) => {
       const v = ReadSchema.parse(args);

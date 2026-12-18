@@ -49,6 +49,7 @@ const specs: RpcToolSpec[] = [
   {
     name: 'whatsapp_numbers_write',
     kind: 'write',
+    caution: true,
     description:
       'Manage a connected WhatsApp number. To CONNECT a new number use create_channel_connect_link (the user must log in with Meta). Confirm with the user before remove.',
     required: ['agentId', 'phoneId'],
@@ -103,6 +104,7 @@ const specs: RpcToolSpec[] = [
   {
     name: 'whatsapp_templates_write',
     kind: 'write',
+    caution: true,
     description:
       'Create, edit or delete WhatsApp message templates. New and edited templates go to Meta for review before they can be used. Placeholders are {{1}}, {{2}}… in order.',
     required: ['agentId', 'phoneId'],
@@ -150,7 +152,7 @@ const specs: RpcToolSpec[] = [
     properties: {
       agentId: { type: 'string', description: 'Only this agent. Omit for the whole workspace.' },
       includeAcknowledged: { type: 'boolean', description: 'Also return items already marked as handled. Default false (unread only).' },
-      limit: { type: 'number', description: 'Default 50, max 100. Newest first.' },
+      limit: { type: 'number', maximum: 100, description: 'Default 50, max 100. Newest first.' },
     },
     actions: {
       list: {
@@ -191,7 +193,7 @@ const specs: RpcToolSpec[] = [
     description:
       'List WhatsApp broadcast campaigns of an agent (template messages sent to a lead group) with sent / delivered / failed counts. Outbound CALL campaigns are in campaigns_read.',
     required: ['agentId'],
-    properties: { agentId, page: { type: 'number' }, limit: { type: 'number', description: 'Default 20, max 100.' } },
+    properties: { agentId, page: { type: 'number' }, limit: { type: 'number', maximum: 100, description: 'Default 20, max 100.' } },
     actions: {
       list: {
         procedure: 'waCampaignRouter.listWACampaigns',
@@ -203,15 +205,23 @@ const specs: RpcToolSpec[] = [
   {
     name: 'whatsapp_campaigns_write',
     kind: 'write',
+    caution: true,
     description:
-      'Create, edit, delete or send a WhatsApp broadcast campaign: an APPROVED template sent to every lead in a lead group. run sends real WhatsApp messages that Meta bills — always run with dryRun=true first and confirm the audience with the user. ' +
+      'Create, edit, delete or send a WhatsApp broadcast campaign: an APPROVED template sent to every lead in a lead group. run sends real WhatsApp messages that Meta bills — always run with dryRun=true first and confirm the audience with the user; the real send needs dryRun=false and confirmSend=true. ' +
       'Campaign fields: name, leadGroupName (or "all"), phoneId (sending number), templateId, templateName, templateLanguage, templateCategory, variableMapping / headerVariableMapping (how lead fields fill {{1}}, {{2}}…), delayBetweenMessages (seconds, default 2), openTime / closeTime ("HH:mm"), timezone.',
     required: ['agentId'],
     properties: {
       agentId,
       campaignId: { type: 'string', description: 'Required for update, delete and run.' },
       campaign: { type: 'object', description: 'For create (all required fields) or update (only fields to change).' },
-      dryRun: { type: 'boolean', description: 'For run: true = validate and count recipients without sending.' },
+      dryRun: {
+        type: 'boolean',
+        description: 'Required for run. true = validate and count recipients without sending; false = send for real (also needs confirmSend).',
+      },
+      confirmSend: {
+        type: 'boolean',
+        description: 'For run with dryRun=false: must be true, only after the user confirmed the audience and template.',
+      },
     },
     actions: {
       create: {
@@ -247,9 +257,19 @@ const specs: RpcToolSpec[] = [
       },
       run: {
         procedure: 'waCampaignRouter.runWACampaign',
-        summary: 'send the campaign now (dryRun=true to preview)',
+        summary: 'preview (dryRun=true) or send (dryRun=false and confirmSend=true) the campaign',
         required: ['campaignId'],
-        input: (a) => ({ ...pick(a, 'agentId', 'campaignId'), dryRun: a.dryRun ?? false }),
+        input: (a) => {
+          if (typeof a.dryRun !== 'boolean') {
+            throw new Error('dryRun (boolean) is required for action=run: true previews, false sends real messages.');
+          }
+          if (!a.dryRun && a.confirmSend !== true) {
+            throw new Error(
+              'This sends real, billed WhatsApp messages: run with dryRun=true first, then pass confirmSend=true once the user confirmed.'
+            );
+          }
+          return { ...pick(a, 'agentId', 'campaignId'), dryRun: a.dryRun };
+        },
       },
     },
   },
@@ -291,7 +311,7 @@ const specs: RpcToolSpec[] = [
       areaCode: { type: 'string' },
       contains: { type: 'string', description: 'Digits the number should contain.' },
       locality: { type: 'string' },
-      limit: { type: 'number', description: 'For search_available: max 50.' },
+      limit: { type: 'number', maximum: 50, description: 'For search_available: max 50.' },
     },
     actions: {
       list: {
@@ -327,6 +347,7 @@ const specs: RpcToolSpec[] = [
   {
     name: 'sms_numbers_write',
     kind: 'write',
+    caution: true,
     description:
       'Manage the SMS numbers of an agent. Connecting your own Twilio account and paying for a rented number are done on the dashboard (they need credentials / card details that must not go through chat). test_send sends a real SMS.',
     required: ['agentId'],
@@ -369,7 +390,7 @@ const specs: RpcToolSpec[] = [
       'Read the email channel setup of the workspace: sending domains (with the DNS records to add and their verification state), inboxes (addresses agents answer) and recent email events.',
     properties: {
       orgId: { type: 'string', description: 'Optional organization scope.' },
-      limit: { type: 'number', description: 'For recent_events: max 100.' },
+      limit: { type: 'number', maximum: 100, description: 'For recent_events: max 100.' },
     },
     actions: {
       domains: { procedure: 'resendEmail.listDomains', summary: 'sending domains', input: (a) => pick(a, 'orgId') },
@@ -384,6 +405,7 @@ const specs: RpcToolSpec[] = [
   {
     name: 'email_channel_write',
     kind: 'write',
+    caution: true,
     description:
       'Set up and operate the email channel. Flow: create_domain → the user adds the returned DNS records at their DNS provider → verify_domain → create_inbox (address = localPart@domain) assigned to an agent. send_human_reply sends a real email.',
     properties: {

@@ -1,24 +1,46 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { getActiveClient } from '../request-context.js';
+import { parseStrict, stripMaskedValues, withMaskedNote } from '../strict-args.js';
 import { type ToolModule, wrapHandler } from './helpers.js';
+import { cautioned } from './caution.js';
 
-const VariableBody = z
-  .object({
-    key: z.string().optional(),
-    description: z.string().optional(),
-    type: z.enum(['string', 'number', 'boolean', 'system']).optional(),
-    in: z.string().optional(),
-    value: z.unknown().optional(),
-    defaultValue: z.unknown().optional(),
-    required: z.boolean().optional(),
-    reusable: z.boolean().optional(),
-    isEnv: z.boolean().optional(),
-    isSecret: z.boolean().nullable().optional(),
-    isSystem: z.boolean().optional(),
-    isGlobal: z.boolean().optional(),
-  })
-  .passthrough();
+const VariableBody = z.object({
+  key: z.string().optional(),
+  description: z.string().optional(),
+  type: z.enum(['string', 'number', 'boolean', 'system']).optional(),
+  in: z.enum(['input', 'query', 'body', 'header', 'path']).optional(),
+  value: z.unknown().optional(),
+  defaultValue: z.unknown().optional(),
+  required: z.boolean().optional(),
+  reusable: z.boolean().optional(),
+  isEnv: z.boolean().optional(),
+  isSecret: z.boolean().nullable().optional(),
+  isSystem: z.boolean().optional(),
+  isGlobal: z.boolean().optional(),
+});
+
+const VARIABLE_PROPERTIES = {
+  key: { type: 'string', description: 'Argument / variable name. Required on create.' },
+  description: { type: 'string', description: 'What it holds; the model reads this to fill AI inputs.' },
+  type: { type: 'string', enum: ['string', 'number', 'boolean', 'system'], description: 'Value type.' },
+  in: { type: 'string', enum: ['input', 'query', 'body', 'header', 'path'], description: 'Where a tool request sends it.' },
+  value: { description: 'Current value.' },
+  defaultValue: { description: 'Used when nothing fills it. For env variables this holds the secret / config value.' },
+  required: { type: 'boolean', description: 'The model must provide it.' },
+  reusable: { type: 'boolean', description: 'Can be used by several tools.' },
+  isEnv: { type: 'boolean', description: 'Fixed config / secret, referenced as {{var:ID}}; never shown to the model.' },
+  isSecret: { type: ['boolean', 'null'], description: 'Secret value: sent to tools, never shown to the model. null = automatic.' },
+  isSystem: { type: 'boolean', description: 'System variable reserved for the platform.' },
+  isGlobal: { type: 'boolean', description: 'Available everywhere in the agent.' },
+};
+
+const variableSchema = (description: string) => ({
+  type: 'object' as const,
+  description,
+  properties: VARIABLE_PROPERTIES,
+  additionalProperties: false,
+});
 
 const ENV_VALUE_MASK = '•••••••• (hidden: secret or environment variable)';
 
@@ -109,7 +131,7 @@ const tools: Tool[] = [
       type: 'object',
       properties: {
         agentId: { type: 'string' },
-        variable: { type: 'object' },
+        variable: variableSchema('The new variable. key is required.'),
       },
       required: ['agentId', 'variable'],
     },
@@ -127,7 +149,7 @@ const tools: Tool[] = [
       type: 'object',
       properties: {
         variableId: { type: 'string' },
-        variable: { type: 'object' },
+        variable: variableSchema('Only the fields to change.'),
       },
       required: ['variableId', 'variable'],
     },
@@ -150,7 +172,7 @@ const tools: Tool[] = [
 ];
 
 export const agentVariablesModule: ToolModule = {
-  tools,
+  tools: cautioned(tools, 'delete_agent_variable'),
   handlers: {
     list_agent_variables: wrapHandler('list_agent_variables', async (args) => {
       const v = ListSchema.parse(args);
@@ -161,17 +183,17 @@ export const agentVariablesModule: ToolModule = {
       return maskEnvVariableValues(await getActiveClient().getAgentVariable(v.variableId));
     }),
     create_agent_variable: wrapHandler('create_agent_variable', async (args) => {
-      const v = CreateSchema.parse(args);
-      return maskEnvVariableValues(await getActiveClient().createAgentVariable(v.agentId, v.variable));
+      const { value, masked } = stripMaskedValues(args);
+      const v = parseStrict(CreateSchema, value, 'create_agent_variable');
+      const result = await getActiveClient().createAgentVariable(v.agentId, v.variable);
+      return withMaskedNote(maskEnvVariableValues(result), masked);
     }),
     update_agent_variable: wrapHandler('update_agent_variable', async (args) => {
-      const v = UpdateSchema.parse(args);
-      for (const key of ['value', 'defaultValue'] as const) {
-        if ((v.variable as Record<string, unknown>)[key] === ENV_VALUE_MASK) {
-          delete (v.variable as Record<string, unknown>)[key];
-        }
-      }
-      return maskEnvVariableValues(await getActiveClient().updateAgentVariable(v.variableId, v.variable));
+      // Masked values (ours or the API's) are dropped so they never overwrite the real one.
+      const { value, masked } = stripMaskedValues(args);
+      const v = parseStrict(UpdateSchema, value, 'update_agent_variable');
+      const result = await getActiveClient().updateAgentVariable(v.variableId, v.variable);
+      return withMaskedNote(maskEnvVariableValues(result), masked);
     }),
     delete_agent_variable: wrapHandler('delete_agent_variable', async (args) => {
       const v = DeleteSchema.parse(args);

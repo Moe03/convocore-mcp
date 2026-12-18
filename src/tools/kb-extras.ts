@@ -2,22 +2,30 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { getActiveClient } from '../request-context.js';
 import { type ToolModule, wrapHandler } from './helpers.js';
+import { cautioned, CONFIRM_PROPERTY, requireConfirm } from './caution.js';
 
-const SearchSchema = z.object({
-  agentId: z.string(),
-  searchQuery: z.string().optional(),
-  vector: z.array(z.number()).optional(),
-  vectorDb: z.string().optional(),
-  defaultDimension: z.number().optional(),
-  max_chunks: z.number().min(1).max(10).optional().default(3),
-  similarity_threshold: z.number().optional(),
-  with_payload: z.boolean().optional(),
-  with_vector: z.boolean().optional(),
-});
+// vector / vectorDb / defaultDimension / with_vector are accepted but not advertised: a model cannot produce embeddings.
+const SearchSchema = z
+  .object({
+    agentId: z.string(),
+    searchQuery: z.string().trim().min(1).optional(),
+    vector: z.array(z.number()).min(1).optional(),
+    vectorDb: z.string().optional(),
+    defaultDimension: z.number().optional(),
+    max_chunks: z.number().min(1).max(10).optional().default(3),
+    similarity_threshold: z.number().min(0).max(1).optional(),
+    with_payload: z.boolean().optional(),
+    with_vector: z.boolean().optional(),
+  })
+  .refine((v) => Boolean(v.searchQuery || v.vector), {
+    message: 'searchQuery is required',
+    path: ['searchQuery'],
+  });
 
 const BulkDeleteSchema = z.object({
   agentId: z.string(),
   docIds: z.array(z.string()).min(1),
+  confirm: z.boolean().optional(),
 });
 
 const BulkCreateSchema = z.object({
@@ -75,26 +83,22 @@ const tools: Tool[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        agentId: { type: 'string' },
-        searchQuery: { type: 'string' },
-        vector: { type: 'array', items: { type: 'number' } },
-        vectorDb: { type: 'string' },
-        defaultDimension: { type: 'number' },
+        agentId: { type: 'string', description: 'Agent whose knowledge base to search.' },
+        searchQuery: { type: 'string', description: 'What to look for, in natural language.' },
         max_chunks: {
           type: 'number',
-          description: 'How many chunks to return. Prefer a small number. Default 3.',
+          description: 'How many chunks to return, 1-10. Prefer a small number. Default 3.',
         },
-        similarity_threshold: { type: 'number' },
-        with_payload: { type: 'boolean' },
-        with_vector: { type: 'boolean' },
+        similarity_threshold: { type: 'number', description: 'Drop matches scoring below this, 0-1. Default 0.' },
+        with_payload: { type: 'boolean', description: 'Include the chunk text and metadata. Default true.' },
       },
-      required: ['agentId'],
+      required: ['agentId', 'searchQuery'],
     },
   },
   {
     name: 'bulk_delete_kb_docs',
     description:
-      'Delete many KB documents in one call (POST .../kb/delete). Prefer over looping delete_kb_doc. Destructive and irreversible.',
+      'Delete many KB documents in one call (POST .../kb/delete). Prefer over looping delete_kb_doc. Destructive and irreversible. Needs confirm=true.',
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -104,10 +108,11 @@ const tools: Tool[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        agentId: { type: 'string' },
-        docIds: { type: 'array', items: { type: 'string' }, minItems: 1 },
+        agentId: { type: 'string', description: 'Agent that owns the documents.' },
+        docIds: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'Ids of the documents to delete.' },
+        confirm: CONFIRM_PROPERTY,
       },
-      required: ['agentId', 'docIds'],
+      required: ['agentId', 'docIds', 'confirm'],
     },
   },
   {
@@ -123,20 +128,25 @@ const tools: Tool[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        agentId: { type: 'string' },
+        agentId: { type: 'string', description: 'Agent to add the documents to.' },
         docs: {
           type: 'array',
           minItems: 1,
           maxItems: 20,
+          description: 'The documents to create.',
           items: {
             type: 'object',
             properties: {
-              name: { type: 'string' },
-              sourceType: { type: 'string', enum: ['doc', 'url', 'sitemap'] },
-              content: { type: 'string' },
-              urls: { type: 'array', items: { type: 'string' } },
-              tags: { type: 'array', items: { type: 'string' } },
-              metadata: { type: 'object' },
+              name: { type: 'string', description: 'Document title.' },
+              sourceType: { type: 'string', enum: ['doc', 'url', 'sitemap'], description: 'Default doc (text in content).' },
+              content: { type: 'string', description: 'For sourceType=doc: the text.' },
+              urls: { type: 'array', items: { type: 'string' }, description: 'For url / sitemap: pages to read.' },
+              tags: { type: 'array', items: { type: 'string' }, description: 'Labels for filtering.' },
+              metadata: {
+                type: 'object',
+                properties: { description: { type: 'string', description: 'What the document is about.' } },
+                description: 'Extra document information.',
+              },
             },
             required: ['name'],
           },
@@ -148,7 +158,7 @@ const tools: Tool[] = [
   {
     name: 'create_kb_image',
     description:
-      'Upload images into the agent KB (optional autoCaption). Backup after you already called read_image and labeled the photos in the system prompt — not a substitute for looking at them.',
+      'Upload images into the agent KB (optional autoCaption). Backup after you already looked at the photos and labeled the photos in the system prompt — not a substitute for looking at them.',
     annotations: {
       readOnlyHint: false,
       destructiveHint: false,
@@ -158,23 +168,24 @@ const tools: Tool[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        agentId: { type: 'string' },
+        agentId: { type: 'string', description: 'Agent to add the images to.' },
         images: {
           type: 'array',
           minItems: 1,
           maxItems: 30,
+          description: 'Each image needs sourceUrl or data.',
           items: {
             type: 'object',
             properties: {
-              sourceUrl: { type: 'string' },
-              data: { type: 'string' },
-              mimeType: { type: 'string' },
+              sourceUrl: { type: 'string', description: 'Public URL of the image.' },
+              data: { type: 'string', description: 'Image bytes as base64, instead of sourceUrl.' },
+              mimeType: { type: 'string', description: 'With data: e.g. image/png.' },
             },
           },
         },
-        targetDocName: { type: 'string' },
-        autoCaption: { type: 'boolean' },
-        tags: { type: 'array', items: { type: 'string' } },
+        targetDocName: { type: 'string', description: 'KB document that lists the images; created or updated.' },
+        autoCaption: { type: 'boolean', description: 'Caption the images with AI. Default true.' },
+        tags: { type: 'array', items: { type: 'string' }, description: 'Labels for filtering.' },
       },
       required: ['agentId', 'images', 'targetDocName'],
     },
@@ -191,13 +202,13 @@ const tools: Tool[] = [
     },
     inputSchema: {
       type: 'object',
-      properties: { workspaceId: { type: 'string' } },
+      properties: { workspaceId: { type: 'string', description: 'Defaults to the authenticated workspace.' } },
     },
   },
 ];
 
 export const kbExtrasModule: ToolModule = {
-  tools,
+  tools: cautioned(tools, 'bulk_delete_kb_docs'),
   handlers: {
     search_kb_docs: wrapHandler('search_kb_docs', async (args) => {
       const v = SearchSchema.parse(args);
@@ -206,6 +217,7 @@ export const kbExtrasModule: ToolModule = {
     }),
     bulk_delete_kb_docs: wrapHandler('bulk_delete_kb_docs', async (args) => {
       const v = BulkDeleteSchema.parse(args);
+      requireConfirm('bulk_delete_kb_docs', v.confirm);
       return getActiveClient().bulkDeleteKBDocs(v.agentId, v.docIds);
     }),
     bulk_create_kb_docs: wrapHandler('bulk_create_kb_docs', async (args) => {

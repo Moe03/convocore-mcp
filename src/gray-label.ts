@@ -205,6 +205,7 @@ export const GRAY_LABEL_TOOLS = new Set<string>([
   'list_provider_voices',
   'get_voice',
   'get_ui_engine_spec',
+  'get_guide',
   'sleep',
   'search_mcp_tools',
   // MCP server connections (OAuth): scoped to the client's organization by the API
@@ -342,20 +343,17 @@ export function grayLabelInstructions(baseInstructions: string, session: GrayLab
   const agents = session.agents.length
     ? session.agents.map((a) => `- ${a.title} (\`${a.id}\`)`).join('\n')
     : '- (no agents are assigned to this account yet — ask your provider)';
-  const header = `# ${grayLabelDisplayName(session)} — AI agents
+  const header = `# ${grayLabelDisplayName(session)} - AI agents
 
 You manage the AI agents of ${session.clientName?.trim() || 'this account'} on ${brand.name}.
-This connection can only see and change these agents:
-${agents}
-
-Creating, cloning or deleting agents, billing, phone-number purchases and account settings are not available here — those are handled by ${brand.name}${brand.supportEmail ? ` (${brand.supportEmail})` : ''}.
 Try-it links for an agent: \`${brand.prototypeBaseUrl}/{agentId}\`.
+Creating, cloning or deleting agents, billing, phone-number purchases and account settings are not available here: ${brand.name}${brand.supportEmail ? ` (${brand.supportEmail})` : ''} handles those.
 
 `;
-  // Agency-only notes (plan add-ons, platform pricing) are not for clients.
-  const base = baseInstructions
-    .split('\n')
-    .filter((line) => !/paid add-on|pricing|get_pricing_info/i.test(line))
-    .join('\n');
-  return rebrandText(header + base, brand);
+  // The agent list comes last: it is the only part that grows, and clients cut long instructions.
+  const footer = `
+This connection can only see and change these agents:
+${agents}
+`;
+  return rebrandText(header + baseInstructions + footer, brand);
 }

@@ -265,6 +265,7 @@ export const TOOL_TITLES: Record<string, string> = {
   // Utility
   sleep: 'Wait',
   search_mcp_tools: 'Search tools',
+  get_guide: 'Get workflow guide',
 };
 
 /**

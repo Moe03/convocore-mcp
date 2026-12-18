@@ -11,6 +11,7 @@ import {
   READ_ANNOTATIONS,
   WRITE_ANNOTATIONS,
 } from './helpers.js';
+import { cautioned } from './caution.js';
 
 const METRIC_TYPES = ['number', 'boolean', 'enum', 'string'] as const;
 
@@ -105,7 +106,7 @@ const tools: Tool[] = [
 ];
 
 export const customMetricsModule: ToolModule = {
-  tools,
+  tools: cautioned(tools, 'custom_metrics_write'),
   handlers: {
     custom_metrics_read: wrapHandler('custom_metrics_read', async (args) => {
       const v = ReadSchema.parse(args);

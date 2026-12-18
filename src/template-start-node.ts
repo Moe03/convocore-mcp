@@ -102,7 +102,9 @@ export function normalizeTemplateStartNodeArray(
   patchedFields: string[];
 } {
   const nodes = Array.isArray(input) ? [...input] : [];
-  const startNodeIndex = nodes.findIndex(isStartNodeCandidate);
+  let startNodeIndex = nodes.findIndex(isStartNodeCandidate);
+  // A first node without a type is the caller's main node: prepending an empty start node lost its prompt.
+  if (startNodeIndex === -1 && isPlainRecord(nodes[0]) && !nodes[0].type) startNodeIndex = 0;
   const patchedFields: string[] = [];
 
   if (startNodeIndex === -1) {
@@ -192,7 +194,7 @@ export function normalizeTemplateStartNodeArray(
     kb.enabled = DEFAULT_NODE_KB_CONFIG.enabled;
     patchedFields.push('kb.enabled');
   }
-  if (!isFiniteNumber(kb.maxChunks) || kb.maxChunks > DEFAULT_NODE_KB_CONFIG.maxChunks) {
+  if (!isFiniteNumber(kb.maxChunks)) {
     kb.maxChunks = DEFAULT_NODE_KB_CONFIG.maxChunks;
     patchedFields.push('kb.maxChunks');
   }

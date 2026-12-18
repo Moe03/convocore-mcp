@@ -2,6 +2,7 @@
  * Shared helpers for domain MCP tool modules.
  */
 
+import { errorHint, withIssueSummary } from '../error-message.js';
 import { z } from 'zod';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { ConvocoreApiRequestError } from '../convocore-client.js';
@@ -24,15 +25,19 @@ export function jsonResult(payload: unknown): ToolCallResult {
   };
 }
 
+function failedResult(payload: unknown): ToolCallResult {
+  return { ...jsonResult(payload), isError: true };
+}
+
 export function normalizeDomainToolError(
   error: unknown,
   fallbackStage: string,
   extra: Record<string, unknown> = {}
 ): ToolCallResult {
   if (error instanceof ConvocoreApiRequestError) {
-    return jsonResult({
+    return failedResult({
       success: false,
-      message: error.message,
+      message: withIssueSummary(error.message, error.issues),
       data: {
         stage: fallbackStage,
         errorType: 'api_request_error',
@@ -42,15 +47,16 @@ export function normalizeDomainToolError(
         code: error.code ?? null,
         issues: error.issues ?? [],
         response: error.responseData ?? null,
+        constructiveFeedback: errorHint(error.status, error.message, Boolean(error.issues?.length)),
         ...extra,
       },
     });
   }
 
   if (error instanceof z.ZodError) {
-    return jsonResult({
+    return failedResult({
       success: false,
-      message: 'Invalid arguments',
+      message: withIssueSummary('Invalid arguments', error.issues),
       data: {
         stage: fallbackStage,
         errorType: 'input_validation_error',
@@ -61,14 +67,14 @@ export function normalizeDomainToolError(
   }
 
   if (error instanceof Error) {
-    return jsonResult({
+    return failedResult({
       success: false,
       message: error.message,
       data: { stage: fallbackStage, errorType: 'error', ...extra },
     });
   }
 
-  return jsonResult({
+  return failedResult({
     success: false,
     message: 'Unknown error',
     data: { stage: fallbackStage, errorType: 'unknown', ...extra },

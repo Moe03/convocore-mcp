@@ -2,6 +2,7 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { getActiveClient } from '../request-context.js';
 import { type ToolModule, wrapHandler } from './helpers.js';
+import { cautioned } from './caution.js';
 
 const AgencyWriteSchema = z
   .object({
@@ -56,7 +57,7 @@ const tools: Tool[] = [
 ];
 
 export const agencyModule: ToolModule = {
-  tools,
+  tools: cautioned(tools, 'agency_write'),
   handlers: {
     agency_read: wrapHandler('agency_read', async () => {
       return getActiveClient().getAgency();

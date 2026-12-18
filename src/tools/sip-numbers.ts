@@ -17,6 +17,7 @@ import {
   READ_ANNOTATIONS,
   WRITE_ANNOTATIONS,
 } from './helpers.js';
+import { cautioned } from './caution.js';
 
 const phoneIdProperty = {
   type: 'string',
@@ -85,7 +86,7 @@ const tools: Tool[] = [
 ];
 
 export const sipNumbersModule: ToolModule = {
-  tools,
+  tools: cautioned(tools, 'sip_numbers_write'),
   handlers: {
     sip_numbers_read: wrapHandler('sip_numbers_read', async (args) => {
       const v = ReadSchema.parse(args ?? {});

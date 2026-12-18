@@ -59,12 +59,13 @@ describe('gateway-backed tools', () => {
     assert.equal(full[0].about.length, 900);
   });
 
-  it('never forward credentials-shaped arguments the tool does not declare', async () => {
-    const r = await one('whatsapp_templates_read', {
+  it('reject arguments the tool does not declare, so typos and credentials never pass silently', async () => {
+    const out = await call('whatsapp_templates_read', {
       action: 'list', agentId: 'a1', phoneId: 'p1', longAccessToken: 'x', wabaId: 'y',
     });
-    assert.equal(r.procedure, 'listTemplates');
-    assert.deepEqual(r.input, { agentId: 'a1', phoneId: 'p1' });
+    assert.equal(out.success, false);
+    assert.match(out.message, /Valid keys: action, agentId, phoneId, mode/);
+    assert.equal(calls.length, 0);
   });
 
   it('map friendly arguments to the procedure input', async () => {
@@ -79,7 +80,11 @@ describe('gateway-backed tools', () => {
     assert.equal(r.procedure, 'deleteTemplate');
     assert.deepEqual(r.input, { agentId: 'a1', phoneId: 'p1', templateName: 'promo' });
 
-    r = await one('whatsapp_campaigns_write', { action: 'run', agentId: 'a1', campaignId: 'c1' });
+    for (const unsafe of [{}, { dry_run: true }, { dryRun: false }]) {
+      const out = await call('whatsapp_campaigns_write', { action: 'run', agentId: 'a1', campaignId: 'c1', ...unsafe });
+      assert.equal(out.success, false, JSON.stringify(unsafe));
+    }
+    r = await one('whatsapp_campaigns_write', { action: 'run', agentId: 'a1', campaignId: 'c1', dryRun: false, confirmSend: true });
     assert.equal(r.procedure, 'waCampaignRouter.runWACampaign');
     assert.deepEqual(r.input, { agentId: 'a1', campaignId: 'c1', dryRun: false });
 
@@ -121,7 +126,7 @@ describe('gateway-backed tools', () => {
     assert.equal(r.procedure, 'getWhatsappTemplateEvents');
     assert.deepEqual(r.input, { agentId: 'a1', includeAcknowledged: true, limit: 5 });
 
-    r = await one('notifications_write', { action: 'acknowledge', eventIds: ['e1'], longAccessToken: 'x' });
+    r = await one('notifications_write', { action: 'acknowledge', eventIds: ['e1'] });
     assert.equal(r.procedure, 'ackWhatsappTemplateEvents');
     assert.deepEqual(r.input, { eventIds: ['e1'] });
 
@@ -175,7 +180,10 @@ describe('gateway-backed tools', () => {
     let actions = 0;
     for (const tool of tools) {
       for (const action of tool.inputSchema.properties.action.enum) {
-        const out = await call(tool.name, { ...sample, action });
+        const accepted = Object.fromEntries(
+          Object.entries({ ...sample, dryRun: true, confirm: true }).filter(([key]) => key in tool.inputSchema.properties)
+        );
+        const out = await call(tool.name, { ...accepted, action });
         assert.notEqual(out.success, false, `${tool.name} ${action} → ${out.message}`);
         const last = calls[calls.length - 1];
         if (allowed) assert.ok(allowed.has(last.procedure), `${tool.name} ${action} calls ${last.procedure}, not allow-listed`);

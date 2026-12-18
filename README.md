@@ -54,7 +54,7 @@ The server declares **tools only** (no MCP resources or prompts in code). Each s
 | Code tools & sharing | 2 | `code_tools`, `tool_sharing` |
 | Workspace | 3 | `workspace_read` / `workspace_write`, `generate_lead_funnel` |
 | Testing | 3 | `test_agent_tool`, `test_agent_tool_request`, `run_agent_auto_test` |
-| Discovery | 1 | `search_mcp_tools` — find the right tool without guessing |
+| Discovery | 2 | `search_mcp_tools` — find the right tool without guessing; `get_guide` — workflow playbooks |
 | Scrape / embed / voice | many | scrape, embed code, voices, Twilio utils |
 | Interact (WS) | 1 | Drive one agent turn; supports `toolTest` + `variablesOverrides` |
 | Specs | 3 | UI Engine, channel integration, pricing |
@@ -383,7 +383,7 @@ All paths are relative to `baseUrl` (e.g. `https://eu-gcp-api.vg-stuff.com/v3`).
 
 ### Agent tools
 
-**`create_agent_from_template`** — **Preferred for from-scratch chat+voice agents.** Workspace is resolved internally (no `workspaceId` input). Recommended explicit fields: `title`, `systemPrompt`, `voiceConfig` (must use `speechGen.provider` **`google-live`** or **`ultravox`** only — use **`search_voices`** on those providers), `primaryColor` (hex, from **`scrape_url`** colours when possible), `widgetImageUrl` (logo URL, e.g. favicon from **`scrape_url`**). Optional: `voicePrompt` (Gemini Live systemInstruction; omitted → reuse `systemPrompt`), `description`, **`themeType`** (`light`|`dark`, default `light`), **`sourceUrl`** (optional scrape wait + excerpt), `createKbUrlDoc` (**requires `sourceUrl`** when true), `defaultLanguage` (default `multilingual`), `proactiveMessage`, `branding`, `chatBgURL`, `additionalConfig`.
+**`create_agent_from_template`** — **Preferred for from-scratch chat+voice agents.** Workspace is resolved internally (no `workspaceId` input). Recommended explicit fields: `title`, `systemPrompt`, `voiceConfig` (must use `speechGen.provider` **`google-live`** or **`ultravox`** only — use **`search_voices`** on those providers), `primaryColor` (hex, from **`scrape_url`** colours when possible), `widgetImageUrl` (logo URL, e.g. favicon from **`scrape_url`**). Optional: `voicePrompt` (prompt for voice calls, saved as `nodes[0].voiceInstructions`; omitted → calls use `systemPrompt`), `description`, **`themeType`** (`light`|`dark`, default `light`), **`sourceUrl`** (optional scrape wait + excerpt), `createKbUrlDoc` (**requires `sourceUrl`** when true), `defaultLanguage` (default `multilingual`), `proactiveMessage`, `branding`, `chatBgURL`, `additionalConfig`.
 
 - Workflow for the AI: **`scrape_url`** first → pick colour + favicon URL → **`search_voices`** on `google-live` / `ultravox` for accents → then this tool with explicit prompts and full `voiceConfig`.
 - MCP builds **`customThemeJSONString`** (`nineColorPallet`) from **`primaryColor`** (same lightness ramp as Convocore `handleAutoGenPallet`).
@@ -412,7 +412,7 @@ All paths are relative to `baseUrl` (e.g. `https://eu-gcp-api.vg-stuff.com/v3`).
 
 **`export_agent`** — Required: `agentId`. Returns template JSON for backup/migration.
 
-**`import_agent`** — Required: `agentTemplate`, `agentName`. Optional: `fromAgentId`.
+**`import_agent`** — Required: `agentTemplate` (the whole `export_agent` result or its `agentTemplate` object), `agentName`. To copy an agent in the same workspace use `clone_agent`.
 
 **`get_agent_usage`** — Required: `agentId`. Optional: `range: { from, to }` ISO date strings.
 

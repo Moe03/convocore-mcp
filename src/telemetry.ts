@@ -113,6 +113,7 @@ export function printTelemetryNoticeOnce(): void {
 /** Strip anything that could identify a person or a record from a failure message, then cut it short. */
 export function redactErrorMessage(message: string): string {
   return message
+    .replace(/received '[^']*'/g, "received '<value>'")
     .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '<email>')
     .replace(/https?:\/\/[^\s"')]+/g, '<url>')
     .replace(/\b[A-Za-z0-9_-]{20,}\b/g, '<id>')

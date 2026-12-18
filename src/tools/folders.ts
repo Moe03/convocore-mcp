@@ -11,6 +11,7 @@ import {
   READ_ANNOTATIONS,
   WRITE_ANNOTATIONS,
 } from './helpers.js';
+import { cautioned } from './caution.js';
 
 const ReadSchema = z.object({
   action: z.enum(['list', 'get']),
@@ -54,7 +55,7 @@ const tools: Tool[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['list', 'get'] },
+        action: { type: 'string', enum: ['list', 'get'], description: 'list all folders, or get one.' },
         folderId: { type: 'string', description: 'For get.' },
         name: { type: 'string', description: 'For get: exact folder name, when the id is unknown.' },
         mode: LightModeProperty,
@@ -78,12 +79,13 @@ const tools: Tool[] = [
         agentId: { type: 'string', description: 'Required for add_agent / remove_agent.' },
         folder: {
           type: 'object',
+          description: 'For create / update: the folder fields.',
           additionalProperties: false,
           properties: {
-            name: { type: 'string' },
-            color: { type: 'string' },
-            icon: { type: 'string' },
-            starred: { type: 'boolean' },
+            name: { type: 'string', description: 'Folder name.' },
+            color: { type: 'string', description: 'Folder colour, e.g. "#4f46e5".' },
+            icon: { type: 'string', description: 'Folder icon name.' },
+            starred: { type: 'boolean', description: 'Pin the folder as a favourite.' },
             parentFolderID: { type: ['string', 'null'], description: 'Parent folder id, or null for top level.' },
             agentIDs: { type: 'array', items: { type: 'string' }, description: 'Create only: agents to put in the folder.' },
           },
@@ -96,7 +98,7 @@ const tools: Tool[] = [
 ];
 
 export const foldersModule: ToolModule = {
-  tools,
+  tools: cautioned(tools, 'folders_write'),
   handlers: {
     folders_read: wrapHandler('folders_read', async (args) => {
       const v = ReadSchema.parse(args);

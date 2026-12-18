@@ -2,6 +2,7 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { getActiveClient } from '../request-context.js';
 import { type ToolModule, wrapHandler } from './helpers.js';
+import { cautioned } from './caution.js';
 
 const TestAgentToolSchema = z.object({
   agentId: z.string(),
@@ -144,7 +145,7 @@ const tools: Tool[] = [
 ];
 
 export const testingModule: ToolModule = {
-  tools,
+  tools: cautioned(tools, 'test_agent_tool_request'),
   handlers: {
     test_agent_tool: wrapHandler('test_agent_tool', async (args) => {
       const v = TestAgentToolSchema.parse(args);

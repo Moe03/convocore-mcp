@@ -5,6 +5,8 @@
  * Provides Model Context Protocol tools for managing Convocore AI agents
  */
 
+import { errorHint, withIssueSummary } from './error-message.js';
+import { parseStrict, stripMaskedValues, withMaskedNote } from './strict-args.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
@@ -76,6 +78,7 @@ import {
   unwrapRecord,
 } from './text-patch.js';
 import {
+  GRAY_LABEL_SERVER_INSTRUCTIONS,
   MCP_SERVER_INSTRUCTIONS,
   buildPrototypeAgentUrl,
   buildVoiceSdkExample,
@@ -97,9 +100,11 @@ import {
 import { buildDomainTools } from './tools/index.js';
 import { withToolAnnotations } from './tool-annotations.js';
 import { createSearchCatalogModule } from './tools/catalog.js';
+import { createGuideModule } from './tools/guide.js';
 import {
   assertGrayLabelToolCall,
   filterGrayLabelTools,
+  GRAY_LABEL_TOOLS,
   GrayLabelAccessError,
   grayLabelInstructions,
   rebrandValue,
@@ -152,15 +157,51 @@ function extractAgentIdFromPayload(payload: unknown): string | null {
 const templateIdempotencyStore = new TemplateIdempotencyStore();
 
 // Define tool schemas
-const AgentNodeSchema = z
-  .object({
-    instructions: z
-      .string()
-      .optional()
-      .describe('Main node prompt/instructions. For enableNodes=true agents, nodes[0].instructions is the canonical system prompt.'),
-    name: z.string().optional().describe('Human-readable node name.'),
-  })
-  .passthrough();
+const NodeLlmConfigSchema = z.object({
+  modelId: z.string().optional(),
+  temperature: z.number().optional(),
+  maxTokens: z.number().optional(),
+  serviceTier: z.enum(['default', 'priority']).optional(),
+  reasoningEffort: z.string().optional(),
+  customModelId: z.string().optional(),
+  serverUrl: z.string().optional(),
+  apiKey: z.string().optional(),
+});
+
+// Every node field the API stores. parseStrict rejects anything else instead of letting it vanish.
+const AgentNodeSchema = z.object({
+  id: z.string().optional(),
+  name: z.string().optional(),
+  description: z.string().optional(),
+  instructions: z.string().optional(),
+  voiceInstructions: z.string().optional(),
+  llmConfig: NodeLlmConfigSchema.optional(),
+  toolsIds: z.array(z.string()).optional(),
+  kb: z
+    .object({
+      enabled: z.boolean().optional(),
+      maxChunks: z.number().optional(),
+      maxQueries: z.number().optional(),
+      tags: z.array(z.string()).optional(),
+      smartSearch: z.boolean().optional(),
+      searchOnStart: z.boolean().optional(),
+      webSearchRouting: z.enum(['off', 'ai_decide', 'kb_only', 'web_only']).optional(),
+    })
+    .optional(),
+  type: z.string().optional(),
+  language: z.string().optional(),
+  isGlobal: z.boolean().optional(),
+  toolUseBias: z.number().optional(),
+  toolsSettings: z.record(z.any()).optional(),
+  mcpServers: z.array(z.any()).optional(),
+  childrenNodes: z.array(z.any()).optional(),
+  routerLlmConfig: NodeLlmConfigSchema.optional(),
+  autoRerouter: z.any().optional(),
+  startConfig: z.record(z.any()).optional(),
+  preStart: z.any().optional(),
+  conditionData: z.any().optional(),
+  rf: z.any().optional(),
+});
 
 const AgentVoiceConfigSchema = z
   .object({
@@ -475,7 +516,6 @@ const CreateAgentSchema = z.object({
   title: z.string().describe('The title of the agent'),
   description: z.string().optional().describe('A brief description of the agent'),
   theme: z.string().optional().describe('Visual theme (e.g., blue-light, custom-blue-dark)'),
-  disabled: z.boolean().optional().describe('Whether the agent should be disabled'),
   light: z.boolean().optional().describe('Enable light mode (no chat history retention)'),
   enableVertex: z.boolean().optional().describe('Enable Vertex AI'),
   autoOpenWidget: z.boolean().optional().describe('Auto-open widget on load'),
@@ -524,7 +564,7 @@ const CreateAgentFromTemplateSchema = z
       .string()
       .optional()
       .describe(
-        'Optional realtime (Gemini Live) system instruction. If omitted, systemPrompt applies to voice too.'
+        'Optional prompt for voice calls (nodes[0].voiceInstructions). If omitted, systemPrompt applies to voice too.'
       ),
     voiceConfig: AgentVoiceConfigSchema.optional().describe(
       'Complete voice configuration (transcriber + speechGen + config). Recommended speechGen.provider: `google-live` or `ultravox`.'
@@ -643,9 +683,7 @@ const UpdateAgentSchema = z.object({
   title: z.string().optional().describe('Updated title'),
   description: z.string().optional().describe('Updated description'),
   theme: z.string().optional().describe('Updated theme'),
-  disabled: z.boolean().optional().describe('Updated disabled status'),
-  light: z.boolean().optional().describe('Updated light mode setting'),
-  enableVertex: z.boolean().optional().describe('Updated Vertex AI setting'),
+  modelId: z.string().min(1).optional().describe('Chat model of the start node (also sets vg_defaultModel).'),
   autoOpenWidget: z.boolean().optional().describe('Updated auto-open widget setting'),
   systemPrompt: z
     .string()
@@ -711,9 +749,8 @@ const ExportAgentSchema = z.object({
 });
 
 const ImportAgentSchema = z.object({
-  agentTemplate: z.any().describe('The agent template object to import'),
+  agentTemplate: z.record(z.any()).describe('The export_agent result, or its agentTemplate object'),
   agentName: z.string().describe('Name for the imported agent'),
-  fromAgentId: z.string().optional().describe('Source agent ID'),
 });
 
 const AgentUsageSchema = z.object({
@@ -908,7 +945,10 @@ const ExportAllConversationsSchema = z.object({
   flatten: z.boolean().optional().describe(FLATTEN_EXPORT_DESCRIPTION),
   format: z.enum(['json', 'csv']).optional().default('json').describe('Export format'),
   limit: z.number().int().min(1).optional().describe('Max conversations to export in this page'),
-  sort: z.string().optional().describe('Sort order (API-defined, e.g. newest)'),
+  sort: z
+    .enum(['desc', 'asc', 'newest', 'oldest'])
+    .optional()
+    .describe('desc / newest (default) or asc / oldest'),
   fromTs: z.number().optional().describe('Unix timestamp lower bound (inclusive)'),
   toTs: z.number().optional().describe('Unix timestamp upper bound (inclusive)'),
   cursor: z
@@ -1126,7 +1166,7 @@ const PatchAgentPromptSchema = z.object({
       'If true, replace every occurrence of old_string. If false (default), fails when old_string matches more than once.'
     ),
   target: z
-    .enum(['auto', 'nodes0', 'vg_instructions', 'vg_systemPrompt', 'proactiveMessage', 'customCSS'])
+    .enum(['auto', 'nodes0', 'voiceInstructions', 'vg_instructions', 'vg_systemPrompt', 'proactiveMessage', 'customCSS'])
     .optional()
     .default('auto')
     .describe(
@@ -1613,22 +1653,67 @@ const RunCommandSchema = z.object({
     .describe('Kill the process after this many seconds. Default 30, max 600.'),
 });
 
+const NodeLlmConfigInputSchema = {
+  type: 'object',
+  description: 'Model of this node. Send only what changes.',
+  additionalProperties: false,
+  properties: {
+    modelId: { type: 'string', description: 'Chat model id (get_pricing_info section=models).' },
+    temperature: { type: 'number', description: '0 to 2.' },
+    maxTokens: { type: 'number', description: 'Max output tokens per reply.' },
+    serviceTier: { type: 'string', enum: ['default', 'priority'], description: 'OpenAI service tier.' },
+    reasoningEffort: { type: 'string', description: 'Thinking effort, where the model supports it.' },
+    customModelId: { type: 'string', description: 'Model name on a custom server.' },
+    serverUrl: { type: 'string', description: 'Custom LLM server URL.' },
+    apiKey: { type: 'string', description: 'Custom LLM API key.' },
+  },
+} as const;
+
 const AgentNodeInputSchema = {
   type: 'object',
   description:
-    'One agent node. For enableNodes=true agents, the FIRST node (nodes[0]) contains the canonical main/system prompt in instructions.',
+    'One agent node. The start node (id "__start__", nodes[0]) holds the main prompt in instructions. To edit a node send its id (from get_agent) plus only the fields to change. A new node needs id, name and instructions.',
+  additionalProperties: false,
   properties: {
-    instructions: {
-      type: 'string',
-      description:
-        'Node prompt/instructions. For enableNodes=true agents, nodes[0].instructions is the main behavior prompt.',
+    id: { type: 'string', description: 'Node id from get_agent; "__start__" is the start node.' },
+    name: { type: 'string', description: 'Node name.' },
+    description: { type: 'string', description: 'What the node does and when to use it.' },
+    instructions: { type: 'string', description: 'Prompt of this node. On the start node this is the main system prompt.' },
+    voiceInstructions: { type: 'string', description: 'Prompt used on voice calls instead of instructions.' },
+    llmConfig: NodeLlmConfigInputSchema,
+    toolsIds: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'Tool ids of this node (built-in ids like web-search, or create_agent_tool ids). Added to the saved list unless allowRemoveTools=true.',
     },
-    name: {
-      type: 'string',
-      description: 'Optional human-readable node name.',
+    kb: {
+      type: 'object',
+      description: 'Knowledge base retrieval of this node.',
+      additionalProperties: false,
+      properties: {
+        enabled: { type: 'boolean', description: 'Retrieve KB chunks automatically.' },
+        maxChunks: { type: 'number', description: 'Chunks per search query.' },
+        maxQueries: { type: 'number', description: 'Max search queries per turn.' },
+        tags: { type: 'array', items: { type: 'string' }, description: 'Only search docs with these tags.' },
+        smartSearch: { type: 'boolean', description: 'Use smart search.' },
+        searchOnStart: { type: 'boolean', description: 'Search when the conversation starts.' },
+        webSearchRouting: { type: 'string', enum: ['off', 'ai_decide', 'kb_only', 'web_only'], description: 'KB vs web routing.' },
+      },
     },
+    type: { type: 'string', description: 'Node type ("start" for the start node; omit for a normal node).' },
+    language: { type: 'string', description: 'Language code of this node.' },
+    isGlobal: { type: 'boolean', description: 'Always available to the model.' },
+    toolUseBias: { type: 'number', description: '0 never uses tools, 1 only uses tools.' },
+    toolsSettings: { type: 'object', description: 'Per-tool connection settings. Fields: googleCalendar, googleCalendarConfigs, outlookCalendar, outlookCalendarConfigs, googleSheets, airtable, calendly. Read the current value with get_agent.', additionalProperties: true },
+    mcpServers: { type: 'array', items: { type: 'object', additionalProperties: true, description: 'Fields: name, url, transport, headers, auth.' }, description: 'MCP servers of this node. Fields: name, url, transport, headers, auth.' },
+    childrenNodes: { type: 'array', items: { type: 'object', additionalProperties: true, description: 'Fields: see childrenNodes in get_agent.' }, description: 'Routes to other nodes.' },
+    routerLlmConfig: NodeLlmConfigInputSchema,
+    autoRerouter: { type: 'object', description: 'Rewind settings. Fields: enabled, level.', additionalProperties: true },
+    startConfig: { type: 'object', description: 'Start node opening. Fields: initialMessage, voiceInitialMessage, userStarts, inboundUserStarts, outboundUserStarts, initialUiMessages.', additionalProperties: true },
+    preStart: { type: 'object', description: 'URL fetched before the node starts. Fields: url, enabled, testConvoIdValue.', additionalProperties: true },
+    conditionData: { type: 'object', description: 'Condition node. Fields: condition.', additionalProperties: true },
+    rf: { type: 'object', description: 'Canvas position, set by the dashboard. Fields: position, data.', additionalProperties: true },
   },
-  additionalProperties: true,
 } as const;
 
 const AgentVoiceConfigInputSchema = {
@@ -1852,12 +1937,66 @@ function normalizeNodesEnabledAgentPayload(
     out.enableNodes = true;
     if (nodes) out.nodes = nodes;
     if (typeof out.vg_defaultModel !== 'string' || !out.vg_defaultModel.trim()) {
-      out.vg_defaultModel = DEFAULT_MODEL_FOR_TEMPLATE_AGENTS;
+      out.vg_defaultModel = startNodeModelId(nodes) ?? DEFAULT_MODEL_FOR_TEMPLATE_AGENTS;
     }
     applyPreferredKbChunkSize(out);
   }
   // Do NOT set vg_instructions / vg_systemPrompt — current Convocore API rejects them as unknown top-level fields.
   return stripDeprecatedAgentFields(out);
+}
+
+function startNodeModelId(nodes: unknown[] | undefined): string | undefined {
+  const list = (nodes ?? []) as Array<{ type?: unknown; id?: unknown; llmConfig?: { modelId?: unknown } }>;
+  const start = list.find((n) => n?.type === 'start' || n?.id === '__start__') ?? list[0];
+  const id = start?.llmConfig?.modelId;
+  return typeof id === 'string' && id.trim() ? id : undefined;
+}
+
+/** Fields POST /agents discards (its input schema omits them) but PATCH accepts. */
+const CREATE_DROPPED_KEYS = new Set([
+  'acceptFileUpload', 'advanced', 'autoStartWidget', 'avatarImageUrl', 'bannerImageUrl', 'branding', 'convoTags',
+  'customThemeJSONString', 'disableAutoTranscribeAudio', 'disableSmoothScroll', 'enableQuickFileUpload', 'fontFamily',
+  'headerImageUrl', 'ifKnowsThreshold', 'kbTags', 'kbTagsDataMap', 'messageDelayMS', 'nodesSettings', 'soundEffectEnabled',
+  'soundEffectUrl', 'starred', 'tabs', 'ui', 'vgOptions', 'vg_allowedDomains', 'vg_enableAboutContext', 'vg_kbCharCount',
+  'vg_kbDefaultDimension', 'vg_kbDocsNum', 'vg_kbTopChunks', 'vg_kb_llm', 'vg_maxTokens', 'vg_max_messages_history',
+  'vg_temperature',
+]);
+
+/** Save the create-time fields with a follow-up PATCH; returns a warning when that fails. */
+async function saveFieldsCreateDrops(
+  agentId: string | null | undefined,
+  agent: Record<string, unknown>,
+  keys: string[]
+): Promise<Record<string, unknown>> {
+  const patch = Object.fromEntries(
+    keys.filter((k) => CREATE_DROPPED_KEYS.has(k) && agent[k] !== undefined && agent[k] !== '').map((k) => [k, agent[k]])
+  );
+  if (!agentId || Object.keys(patch).length === 0) return {};
+  try {
+    await getActiveClient().updateAgent(agentId, { agent: patch } as any);
+    return {};
+  } catch (error) {
+    return {
+      settingsNotSaved: Object.keys(patch),
+      warning: `The agent was created, but these settings were not saved: ${Object.keys(patch).join(', ')} (${
+        error instanceof Error ? error.message : String(error)
+      }). Do not create it again; set them with update_agent.`,
+    };
+  }
+}
+
+/** Voice calls read voiceInstructions first, so editing only instructions changes nothing on calls. */
+function shadowedVoiceWarning(before: unknown, after: unknown): string | undefined {
+  const start = (nodes: unknown) => {
+    const list = Array.isArray(nodes) ? (nodes as Record<string, unknown>[]) : [];
+    return list[startNodeIndex(list)];
+  };
+  const prev = start(before);
+  const next = start(after);
+  const voice = next?.voiceInstructions;
+  if (typeof voice !== 'string' || !voice.trim()) return undefined;
+  if (next?.instructions === prev?.instructions || voice !== prev?.voiceInstructions) return undefined;
+  return 'Chat prompt updated, but voice calls still use nodes[0].voiceInstructions, which was NOT changed. Update it too (patch_agent_prompt target="voiceInstructions"), or set it to "" with update_agent nodes so calls use instructions.';
 }
 
 function normalizeTemplateAgentNodesForCreate(
@@ -1866,7 +2005,6 @@ function normalizeTemplateAgentNodesForCreate(
 ): unknown[] {
   const enableAutoRag = options?.enableAutoRag !== false;
   const attachWebSearch = options?.attachWebSearch !== false;
-  const forceModelId = options?.forceModelId ?? DEFAULT_MODEL_FOR_TEMPLATE_AGENTS;
   const normalized = normalizeTemplateStartNodeArray(nodes);
   if (normalized.patchedFields.length > 0) {
     console.error(
@@ -1880,16 +2018,19 @@ function normalizeTemplateAgentNodesForCreate(
       node.llmConfig && typeof node.llmConfig === 'object'
         ? { ...(node.llmConfig as Record<string, unknown>) }
         : {};
-    llm.modelId = forceModelId;
+    // A model the caller put on the node wins over the default (templates pass forceModelId).
+    llm.modelId = options?.forceModelId ?? (llm.modelId || DEFAULT_MODEL_FOR_TEMPLATE_AGENTS);
     node.llmConfig = llm;
     if (enableAutoRag) {
       const kb =
         node.kb && typeof node.kb === 'object'
           ? { ...(node.kb as Record<string, unknown>) }
           : {};
-      node.kb = { ...DEFAULT_NODE_KB_CONFIG, ...kb, enabled: true };
+      node.kb = { ...DEFAULT_NODE_KB_CONFIG, ...kb, enabled: kb.enabled !== false };
     }
-    if (attachWebSearch) {
+    // An explicit empty list means "no tools".
+    const noTools = Array.isArray(node.toolsIds) && node.toolsIds.length === 0;
+    if (attachWebSearch && !noTools) {
       node.toolsIds = mergeNodeToolsIds(node.toolsIds, DEFAULT_TEMPLATE_NODE_TOOL_IDS);
     }
     normalized.nodes[normalized.startNodeIndex] = node;
@@ -2011,6 +2152,7 @@ async function resolveWorkspaceId(): Promise<string> {
 type AgentPromptTarget =
   | 'auto'
   | 'nodes0'
+  | 'voiceInstructions'
   | 'vg_instructions'
   | 'vg_systemPrompt'
   | 'proactiveMessage'
@@ -2033,6 +2175,12 @@ function readAgentTextField(
   if (target === 'nodes0') {
     const start = readStartNodeInstructions(agent);
     return { text: start.text, label: start.label };
+  }
+  if (target === 'voiceInstructions') {
+    const nodes = (Array.isArray(agent.nodes) ? agent.nodes : []) as Record<string, unknown>[];
+    if (nodes.length === 0) throw new Error('This agent has no nodes[], so it has no voiceInstructions.');
+    const text = nodes[startNodeIndex(nodes)]?.voiceInstructions;
+    return { text: typeof text === 'string' ? text : '', label: 'nodes[0].voiceInstructions' };
   }
   if (target === 'vg_instructions') {
     return {
@@ -2071,6 +2219,13 @@ function applyPatchToAgentObject(
   const patch: Record<string, any> = {};
   if (target === 'nodes0') {
     patch.nodes = writeStartNodeInstructions(agent, updatedText);
+    return patch;
+  }
+  if (target === 'voiceInstructions') {
+    const index = startNodeIndex(agent.nodes);
+    patch.nodes = agent.nodes.map((n: Record<string, unknown>, i: number) =>
+      i === index ? { ...n, voiceInstructions: updatedText } : n
+    );
     return patch;
   }
   if (target === 'vg_instructions' || target === 'vg_systemPrompt') {
@@ -2190,9 +2345,11 @@ async function patchAgentPromptExact(args: {
     agent: stripDeprecatedAgentFields(agentPatch),
   });
 
+  const voiceWarning = agentPatch.nodes ? shadowedVoiceWarning(agent.nodes, agentPatch.nodes) : undefined;
   return {
     success: true,
     message: `Patched ${patchedFields.map((f) => f.field).join(', ')}`,
+    ...(voiceWarning ? { voiceWarning } : {}),
     agentId: args.agentId,
     target: primaryTarget,
     patchedFields,
@@ -2577,8 +2734,8 @@ function extractBrandingFromScrape(scrapeResult: any): { image?: string; primary
   };
 }
 
-function buildGeminiNodesSettings(systemPrompt: string, voicePrompt?: string) {
-  const text = (voicePrompt != null && voicePrompt.trim().length > 0 ? voicePrompt : systemPrompt).trim();
+function buildGeminiNodesSettings(systemPrompt: string) {
+  const text = systemPrompt.trim();
   const base = JSON.parse(JSON.stringify(DEFAULT_GEMINI_LIVE_OPTIONS)) as Record<string, unknown>;
   const session = (base.sessionConfig as Record<string, unknown>) || {};
   const mergedSession = mergeDeep(session, {
@@ -2615,7 +2772,7 @@ function normalizeToolError(error: unknown, fallbackStage: string, extra: Record
   if (error instanceof ConvocoreApiRequestError) {
     return {
       success: false,
-      message: error.message,
+      message: withIssueSummary(error.message, error.issues),
       data: {
         stage: fallbackStage,
         errorType: 'api_request_error',
@@ -2625,11 +2782,7 @@ function normalizeToolError(error: unknown, fallbackStage: string, extra: Record
         code: error.code ?? null,
         issues: error.issues ?? [],
         response: error.responseData ?? null,
-        rawBody: typeof error.rawBody === 'string' && error.rawBody.length > 0 ? error.rawBody : null,
-        constructiveFeedback:
-          Array.isArray(error.issues) && error.issues.length > 0
-            ? 'Fix the fields listed in `issues` and retry once with a corrected payload. Do not keep retrying nearby variants without changing those fields.'
-            : 'Inspect `response` / `rawBody` for the API-side validation or permission error, then retry once with a materially changed payload.',
+        constructiveFeedback: errorHint(error.status, error.message, Boolean(error.issues?.length)),
         ...extra,
       },
     };
@@ -2638,7 +2791,7 @@ function normalizeToolError(error: unknown, fallbackStage: string, extra: Record
   if (error instanceof z.ZodError) {
     return {
       success: false,
-      message: 'Invalid arguments',
+      message: withIssueSummary('Invalid arguments', error.issues),
       data: {
         stage: fallbackStage,
         errorType: 'input_validation_error',
@@ -2695,7 +2848,7 @@ function normalizeErrorDetails(error: unknown) {
   if (error instanceof z.ZodError) {
     return {
       errorType: 'input_validation_error',
-      message: 'Invalid arguments',
+      message: withIssueSummary('Invalid arguments', error.issues),
       issues: error.issues,
     };
   }
@@ -2749,15 +2902,15 @@ async function createAgentFromTemplateFlow(args: z.infer<typeof CreateAgentFromT
           ...links,
           note:
             'Public demo URL is https://app.convocore.ai/{eu|na}/prototype/{agentId}. Never use /agents/{id}.',
-          agent: existing.agent,
+          agent: maskSecretFields(existing.agent),
           warning:
-            'This request was already fulfilled. Returning the existing agent to prevent duplicate creation.',
+            'This request was already fulfilled, so nothing was created and no setting in this call was applied. To change the agent use update_agent.',
         },
       };
     }
 
     const result = await createAgentFromTemplateFlowCore(args);
-    const createdAgentId = (result as any)?.data?.agentId;
+    const createdAgentId = (result as any)?.success === false ? undefined : (result as any)?.data?.agentId;
     if (typeof createdAgentId === 'string' && createdAgentId.trim().length > 0) {
       await templateIdempotencyStore.setAgentId(idempotencyKey, createdAgentId.trim());
       if ((result as any)?.data) {
@@ -2875,16 +3028,16 @@ async function createAgentFromTemplateFlowCore(args: z.infer<typeof CreateAgentF
         fullExisting = existingByTitle;
       }
       return {
-        success: true,
-        message:
-          'create_agent_from_template title dedupe hit: returning existing agent with the same title to prevent duplicate creation.',
+        success: false,
+        message: `NOT created: an agent titled "${titleResolved}" already exists (agentId ${existingId}). None of the settings in this call were applied to it.`,
         data: {
           stage: 'title_dedupe_hit',
           workspaceId: resolvedWorkspaceId,
           agentId: existingId,
-          agent: fullExisting,
+          existingAgentId: existingId,
+          agent: maskSecretFields(fullExisting),
           warning:
-            'An agent with this exact title already exists. MCP returned it instead of creating another one.',
+            'Nothing was created or changed. Edit the existing agent with update_agent / patch_agent_prompt, or create with a different title.',
         },
       };
     }
@@ -2905,8 +3058,14 @@ async function createAgentFromTemplateFlowCore(args: z.infer<typeof CreateAgentF
   const imageResolved = widgetImageUrl || image || roundedImageURL || scrapedBranding.image;
   const primaryColorResolved = inputPrimaryColor || scrapedBranding.primaryColor || '#226D7A';
   const defaultLanguageResolved = resolveSingleLanguage(defaultLanguage ?? language ?? 'en');
-  const voiceConfig = inputVoiceConfig ?? DEFAULT_TEMPLATE_VOICE_CONFIG;
-  const provider = voiceConfig?.speechGen?.provider;
+  const templateVoiceBase = JSON.parse(JSON.stringify(DEFAULT_TEMPLATE_VOICE_CONFIG)) as Record<string, any>;
+  // Another TTS provider must not inherit the default provider's voice.
+  const requestedProvider = inputVoiceConfig?.speechGen?.provider;
+  if (requestedProvider && requestedProvider !== templateVoiceBase.speechGen.provider) {
+    templateVoiceBase.speechGen = {};
+  }
+  const resolvedVoice = mergeDeep(templateVoiceBase, inputVoiceConfig as Record<string, unknown> | undefined) as Record<string, any>;
+  const provider = resolvedVoice.speechGen?.provider;
   if (provider !== 'google-live' && provider !== 'ultravox') {
     return {
       success: false,
@@ -2919,9 +3078,6 @@ async function createAgentFromTemplateFlowCore(args: z.infer<typeof CreateAgentF
     };
   }
 
-  const templateVoiceBase = JSON.parse(JSON.stringify(DEFAULT_TEMPLATE_VOICE_CONFIG)) as Record<string, unknown>;
-  const resolvedVoice = mergeDeep(templateVoiceBase, voiceConfig as Record<string, unknown>);
-
   const sanitizedAdditional = sanitizeTemplateAdditionalConfig(
     (additionalConfig || {}) as Record<string, unknown>
   );
@@ -2930,7 +3086,7 @@ async function createAgentFromTemplateFlowCore(args: z.infer<typeof CreateAgentF
   let nodesSettings: Record<string, unknown> | undefined;
 
   if (resolvedVoice.speechGen && (resolvedVoice.speechGen as { provider?: string }).provider === 'google-live') {
-    const built = buildGeminiNodesSettings(systemPromptResolved, voicePrompt);
+    const built = buildGeminiNodesSettings(systemPromptResolved);
     nodesSettings = {
       ...extraNs,
       geminiLiveOptions: mergeDeep(
@@ -2963,10 +3119,13 @@ async function createAgentFromTemplateFlowCore(args: z.infer<typeof CreateAgentF
     vg_defaultModel: chatModelId,
     voiceConfig: resolvedVoice,
     nodes: [
-      buildTemplateStartNode(systemPromptResolved, {
-        enableAutoRag: enableAutoRagResolved,
-        attachWebSearch: attachSearch,
-      }),
+      {
+        ...buildTemplateStartNode(systemPromptResolved, {
+          enableAutoRag: enableAutoRagResolved,
+          attachWebSearch: attachSearch,
+        }),
+        ...(voicePrompt?.trim() ? { voiceInstructions: voicePrompt.trim() } : {}),
+      },
     ],
     lang: defaultLanguageResolved,
     proactiveMessage: proactiveMessage ?? '👋 Hi, how can I help you today?',
@@ -3035,6 +3194,12 @@ async function createAgentFromTemplateFlowCore(args: z.infer<typeof CreateAgentF
     });
   }
   const createdAgentId = (result as any)?.data?.ID || (result as any)?.data?.id;
+  // Only what the caller or the template promises: MCP's voice-engine defaults are not forced on the agent.
+  const unsaved = await saveFieldsCreateDrops(
+    createdAgentId,
+    { ...payload.agent, ...(Object.keys(extraNs).length ? { nodesSettings: extraNs } : {}) },
+    ['customThemeJSONString', 'branding', 'vgOptions', ...Object.keys(sanitizedAdditional.rest), ...(Object.keys(extraNs).length ? ['nodesSettings'] : [])]
+  );
 
   let fullAgent: any = null;
   let platformRepair: any = null;
@@ -3207,6 +3372,7 @@ async function createAgentFromTemplateFlowCore(args: z.infer<typeof CreateAgentF
       workspaceId: resolvedWorkspaceId,
       agentId: createdAgentId ?? null,
       ...links,
+      ...unsaved,
       recommendedModel: DEFAULT_MODEL_FOR_TEMPLATE_AGENTS,
       fallbackModel: FALLBACK_CHAT_MODEL_ID,
       modelIdUsed: chatModelId,
@@ -3217,7 +3383,7 @@ async function createAgentFromTemplateFlowCore(args: z.infer<typeof CreateAgentF
         'Bake ground-truth facts into systemPrompt; nodes[0].kb.enabled enables auto RAG as a secondary layer. ' +
         'Built-in web-search is on nodes[0].toolsIds when attachWebSearchTool=true. ' +
         'Run the mandatory 8–12 turn test protocol before declaring done.',
-      agent: fullAgent ?? (result as any)?.data ?? result,
+      agent: maskSecretFields(fullAgent ?? (result as any)?.data ?? result),
       createResponse: result,
       platformRepair,
       primaryColor: primaryColorResolved,
@@ -3263,10 +3429,6 @@ const coreTools: Tool[] = [
         theme: {
           type: 'string',
           description: 'Visual theme (e.g., blue-light, custom-blue-dark)',
-        },
-        disabled: {
-          type: 'boolean',
-          description: 'Whether the agent should be disabled',
         },
         light: {
           type: 'boolean',
@@ -3315,7 +3477,7 @@ const coreTools: Tool[] = [
     description:
       'PRIMARY way to create chat+voice agents. Workspace is resolved internally from MCP configuration/workspace secret context (no workspaceId input). Uses strict template invariants: agentPlatform=vg, enableNodes=true, vg_enableUIEngine=true, vg_enableUIEngineForms=true + form notify, default funnelConfig (lead scoring + email notify), nodes[0].kb.enabled (auto RAG, maxChunks=3, vgOptions.maxChunkSize=512), nodes[0].toolsIds includes built-in web-search, chat model always claude-haiku-4-5-20251001 (Claude Haiku 4.5), standard prompt clauses. vg_* overrides blocked from additionalConfig. ' +
       'NON-SALES agents (registration, internal, support-only): pass leadCapture=false and appendStandardPromptClauses=false (and attachWebSearchTool=false if it must not browse) so no sales text, funnel or lead forms are added. ' +
-      'CRITICAL: bake scraped ground-truth AND a labeled image catalog (after read_image on real photos) into systemPrompt — KB alone is not enough. Pass ownerNotifyEmails so the funnel can email sales. Do NOT invent HTTP notify-sales webhooks. Run 8–12 turn tests before declaring done. ' +
+      'CRITICAL: bake scraped ground-truth AND a labeled image catalog (after actually looking at the real photos) into systemPrompt — KB alone is not enough. Pass ownerNotifyEmails so the funnel can email sales. Do NOT invent HTTP notify-sales webhooks. Run 8–12 turn tests before declaring done. ' +
       'Response includes prototypeUrl / tryItUrl — ALWAYS paste that link for the user to try the agent. Pattern: https://app.convocore.ai/{eu|na}/prototype/{agentId}. NEVER invent app.convocore.ai/agents/...',
     inputSchema: {
       type: 'object',
@@ -3329,12 +3491,12 @@ const coreTools: Tool[] = [
         voicePrompt: {
           type: 'string',
           description:
-            'Optional Gemini Live systemInstruction text. If omitted, systemPrompt is used for voice as well.',
+            'Optional spoken prompt for voice calls (saved as nodes[0].voiceInstructions). If omitted, systemPrompt is used for voice as well.',
         },
         voiceConfig: {
           ...AgentVoiceConfigInputSchema,
           description:
-            'Full voice configuration. speechGen.provider MUST be `google-live` or `ultravox`. Use search_voices on those providers only.',
+            'Voice configuration; send only what differs from the default (google-live, Puck). speechGen.provider must be `google-live` or `ultravox`. Use search_voices on those providers only.',
         },
         primaryColor: {
           type: 'string',
@@ -3424,7 +3586,7 @@ const coreTools: Tool[] = [
         additionalConfig: {
           ...zodFieldSummary('agentAdvancedFields', 'update_agent additionalConfig (full types and descriptions are there)'),
           description:
-            'Extra agent fields, same as update_agent additionalConfig; merged last with safeguards (keys starting with vg_ and core template keys are ignored). Fields: ' +
+            'Extra agent fields, same as update_agent additionalConfig; merged last. Keys starting with vg_ and core template keys (agentPlatform, enableNodes, nodes, lang, voiceConfig) are rejected. Fields: ' +
             Object.keys((ZOD_SCHEMAS.agentAdvancedFields as any).properties).join(', ') +
             '.',
         },
@@ -3455,7 +3617,8 @@ const coreTools: Tool[] = [
       'Main prompt: use systemPrompt → start node instructions. NEVER send vg_instructions or vg_systemPrompt. ' +
       'Do NOT pass nodes[] unless you are changing nodes — omit it for title/UI/funnel/model updates. ' +
       'Partial nodes[] are GET-merged by id; a toolsIds-only start node cannot blank instructions, and toolsIds in a patch are only ever ADDED (tools attached on the dashboard are kept). To detach tools pass allowRemoveTools=true. ' +
-      'Lead notify: funnelConfig (steps + notificationRules.recipients). UI Engine: vg_enableUIEngine* + vg_uiEngineChannelConfig. ownerID is read-only.',
+      'Model: modelId. Lead notify: funnelConfig (steps + notificationRules.recipients). UI Engine: vg_enableUIEngine* + vg_uiEngineChannelConfig. ownerID is read-only. ' +
+      'Unknown parameters are rejected and nothing is saved. disabled, light and enableVertex cannot be changed through the API.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -3475,17 +3638,9 @@ const coreTools: Tool[] = [
           type: 'string',
           description: 'Updated theme',
         },
-        disabled: {
-          type: 'boolean',
-          description: 'Updated disabled status',
-        },
-        light: {
-          type: 'boolean',
-          description: 'Updated light mode setting',
-        },
-        enableVertex: {
-          type: 'boolean',
-          description: 'Updated Vertex AI setting',
+        modelId: {
+          type: 'string',
+          description: 'Chat model: sets the start node llmConfig.modelId and vg_defaultModel.',
         },
         autoOpenWidget: {
           type: 'boolean',
@@ -3547,9 +3702,9 @@ const coreTools: Tool[] = [
         },
         target: {
           type: 'string',
-          enum: ['auto', 'nodes0', 'vg_instructions', 'vg_systemPrompt', 'proactiveMessage', 'customCSS'],
+          enum: ['auto', 'nodes0', 'voiceInstructions', 'vg_instructions', 'vg_systemPrompt', 'proactiveMessage', 'customCSS'],
           description:
-            'Field to patch. auto / vg_instructions / vg_systemPrompt all write nodes[0].instructions. customCSS patches widget CSS surgically.',
+            'Field to patch. auto / nodes0 / vg_instructions / vg_systemPrompt all write the start node instructions. voiceInstructions is the start node prompt used on voice calls (when empty, calls use instructions). customCSS patches widget CSS surgically.',
         },
         sync_mirrors: {
           type: 'boolean',
@@ -3650,22 +3805,20 @@ const coreTools: Tool[] = [
   {
     name: 'import_agent',
     description:
-      'Import an agent from a template produced by export_agent / the OpenAPI export-template route. The template shape is complex; do not invent it manually unless the user provides an exact exported object.',
+      'Import an agent from a template produced by export_agent. Pass the whole export_agent result (or its agentTemplate object) unchanged; do not invent it. ' +
+      'Like the dashboard import, it does not carry branding, funnelConfig, lead rules, avatar images or channel connections. To copy an agent of this workspace prefer clone_agent.',
     inputSchema: {
       type: 'object',
       properties: {
         agentTemplate: {
           type: 'object',
           description:
-            'Agent template object from export_agent / export-template. Pass the exported template object through; do not manually invent nested template fields.',
+            'The export_agent result, or its agentTemplate object, unchanged.',
+          additionalProperties: true,
         },
         agentName: {
           type: 'string',
           description: 'Name for the imported agent',
-        },
-        fromAgentId: {
-          type: 'string',
-          description: 'Optional source agent ID to preserve import lineage/context when the backend supports it.',
         },
       },
       required: ['agentTemplate', 'agentName'],
@@ -4424,7 +4577,7 @@ const coreTools: Tool[] = [
     description:
       'Validate and/or scrape HTTP(S) URLs. ' +
       'DEFAULT mode=check: fast ping of one or many links/images (up to 20) — returns status (200/301/404/etc), ok, content-type, final URL after redirects. Use this to verify widget images, logos, CDN assets, booking links, or any URL before putting it on an agent. ' +
-      'mode=scrape: full Convocore crawler scrape of ONE page (waits up to ~120s) for text/colours/favicon/images when building branded agents. After scrape, CHECK image URLs then call read_image on every important photo so you know what each picture is before putting it in the agent prompt. Default useProxy=false (~1 credit). ' +
+      'mode=scrape: full Convocore crawler scrape of ONE page (waits up to ~120s) for text/colours/favicon/images when building branded agents. After scrape, CHECK image URLs then look at every important photo so you know what each picture is before putting it in the agent prompt. Default useProxy=false (~1 credit). ' +
       'CRITICAL — proxy: ONLY if a normal (useProxy=false) scrape fails/blocks AND the user explicitly confirms. Proxy is MUCH more expensive (~60 credits/page) and CONSUMES Convocore workspace credits. Requires useProxy=true + confirmExpensiveProxy=true. Never enable proxy proactively. ' +
       'Do NOT use scrape for KB ingest (use create_kb_from_urls). Workspace is resolved internally — never pass workspaceId.',
     inputSchema: {
@@ -5133,7 +5286,9 @@ const AGENT_KEY_ALIASES: Record<string, string> = {
   systemPrompt: 'nodes[0].instructions (use the systemPrompt parameter, not additionalConfig)',
   instructions: 'nodes[0].instructions (use systemPrompt / patch_agent_prompt)',
   name: 'title',
-  model: 'modelId or nodes[].llmConfig.modelId',
+  model: 'the modelId parameter of update_agent, or nodes[].llmConfig.modelId',
+  vg_instructions: 'the systemPrompt parameter',
+  vg_systemPrompt: 'the systemPrompt parameter',
   temperature: 'nodes[].llmConfig.temperature',
 };
 
@@ -5143,6 +5298,15 @@ function assertAgentUpdateKeys(config: Record<string, unknown> | undefined, fiel
   const forbidden = new Set(AGENT_UPDATE_FORBIDDEN_KEYS);
   const issues: z.ZodIssue[] = [];
   for (const key of Object.keys(config)) {
+    // Allowlisted, but never stored on a node-based agent.
+    if (['vg_systemPrompt', 'vg_instructions', 'vg_prompt', 'vg_initPrompt', 'vg_initMessages'].includes(key)) {
+      issues.push({
+        code: 'custom',
+        path: [field, key],
+        message: `"${key}" is a legacy single-prompt field that node-based agents discard. Use systemPrompt (opening message: nodes[0].startConfig.initialMessage).`,
+      });
+      continue;
+    }
     if (allowed.has(key) && !forbidden.has(key)) continue;
     const alias = AGENT_KEY_ALIASES[key];
     const near = [...allowed].filter((k) => k.toLowerCase().includes(key.toLowerCase()) || key.toLowerCase().includes(k.toLowerCase())).slice(0, 5);
@@ -5157,6 +5321,30 @@ function assertAgentUpdateKeys(config: Record<string, unknown> | undefined, fiel
     });
   }
   if (issues.length) throw new z.ZodError(issues);
+}
+
+/** additionalConfig checks of agent writes: allowlisted names, and nothing that would be discarded. */
+function assertAgentWriteConfig(config: Record<string, unknown> | undefined, tool: string): void {
+  assertAgentUpdateKeys(config);
+  if (!config) return;
+  if (config.nodes !== undefined) {
+    parseStrict(z.object({ nodes: z.array(AgentNodeSchema) }), { nodes: config.nodes }, tool);
+  }
+  if (tool !== 'create_agent_from_template') return;
+  const ignored = Object.keys(config).filter(
+    (k) => k.startsWith('vg_') || ['agentPlatform', 'enableNodes', 'nodes', 'lang', 'voiceConfig'].includes(k)
+  );
+  if (ignored.length) {
+    throw new z.ZodError(
+      ignored.map((key) => ({
+        code: 'custom' as const,
+        path: ['additionalConfig', key],
+        message: `create_agent_from_template cannot take additionalConfig.${key}, nothing was created - ${
+          key === 'lang' ? 'use defaultLanguage.' : key === 'voiceConfig' ? 'use the voiceConfig parameter.' : 'create the agent first, then set it with update_agent.'
+        }`,
+      }))
+    );
+  }
 }
 
 // Create MCP server (shared by stdio + hosted transports)
@@ -5179,23 +5367,37 @@ const server = new Server(
       prompts: {},
     },
     instructions: grayLabel
-      ? scrubHiddenToolNames(grayLabelInstructions(MCP_SERVER_INSTRUCTIONS, grayLabel), tools.map((t) => t.name))
+      ? scrubHiddenToolNames(grayLabelInstructions(GRAY_LABEL_SERVER_INSTRUCTIONS, grayLabel), tools.map((t) => t.name))
       : MCP_SERVER_INSTRUCTIONS,
   }
 );
 
-// Gray-label sessions see only client tools, rebranded; search_mcp_tools searches that set only.
+// Hosted and gray-label sessions list a subset of the catalog. Their search_mcp_tools searches that
+// subset only, and their get_guide never describes tools they do not have.
+const sessionGuide = createGuideModule({
+  fileTools: !options?.hosted && !grayLabel,
+  clientHiddenTools: grayLabel ? tools.map((t) => t.name).filter((n) => !GRAY_LABEL_TOOLS.has(n)) : undefined,
+});
+const hostedTools = options?.hosted
+  ? tools
+      .filter((t) => !HOSTED_HIDDEN_TOOLS.has(t.name))
+      .map((t) => (t.name === 'get_guide' ? withToolAnnotations(sessionGuide.tools[0]) : t))
+  : tools;
 const grayLabelTools = grayLabel
-  ? scrubHiddenToolNames(rebrandValue(filterGrayLabelTools(tools), grayLabel.brand), tools.map((t) => t.name))
+  ? scrubHiddenToolNames(
+      rebrandValue(filterGrayLabelTools(tools.map((t) => (t.name === 'get_guide' ? withToolAnnotations(sessionGuide.tools[0]) : t))), grayLabel.brand),
+      tools.map((t) => t.name)
+    )
   : undefined;
-const grayLabelSearchHandler = grayLabelTools
-  ? createSearchCatalogModule(() => grayLabelTools).handlers.search_mcp_tools
-  : undefined;
+const listedTools = grayLabelTools ?? hostedTools;
+const sessionHandlers: Record<string, ToolHandler> = {
+  search_mcp_tools: createSearchCatalogModule(() => listedTools).handlers.search_mcp_tools,
+  get_guide: sessionGuide.handlers.get_guide,
+};
 
 // Handle list tools request
 server.setRequestHandler(ListToolsRequestSchema, async () => {
-  if (grayLabelTools) return { tools: grayLabelTools };
-  return { tools: options?.hosted ? tools.filter((t) => !HOSTED_HIDDEN_TOOLS.has(t.name)) : tools };
+  return { tools: listedTools };
 });
 
 // ==================== MCP PROMPTS ====================
@@ -5380,16 +5582,17 @@ const handleCallTool = async (request: CallToolRequest) => {
 
 
   try {
-    const domainHandler = domainHandlerMap[name];
+    const domainHandler = sessionHandlers[name] ?? domainHandlerMap[name];
     if (domainHandler) {
       return await domainHandler(args);
     }
 
     switch (name) {
       case 'create_agent': {
-        const validated = CreateAgentSchema.parse(args);
+        const clean = stripMaskedValues(args);
+        const validated = parseStrict(CreateAgentSchema, clean.value, name);
         const { additionalConfig, ...agentFields } = validated;
-        assertAgentUpdateKeys(additionalConfig);
+        assertAgentWriteConfig(additionalConfig, name);
         const payload = {
           agent: stripDeprecatedAgentFields(
             normalizeNodesEnabledAgentPayload({
@@ -5401,6 +5604,11 @@ const handleCallTool = async (request: CallToolRequest) => {
 
         const result = await getActiveClient().createAgent(payload);
         const agentId = extractAgentIdFromPayload(result);
+        const unsaved = await saveFieldsCreateDrops(
+          agentId,
+          payload.agent as Record<string, unknown>,
+          ['vgOptions', ...Object.keys({ ...agentFields, ...(additionalConfig || {}) })]
+        );
         const links = prototypeLinksForAgent(agentId);
         return {
           content: [
@@ -5408,7 +5616,8 @@ const handleCallTool = async (request: CallToolRequest) => {
               type: 'text',
               text: JSON.stringify(
                 {
-                  ...((result && typeof result === 'object') ? result : { result }),
+                  ...(withMaskedNote(result, clean.masked) as Record<string, unknown>),
+                  ...unsaved,
                   agentId,
                   ...links,
                   note:
@@ -5423,33 +5632,13 @@ const handleCallTool = async (request: CallToolRequest) => {
       }
 
       case 'create_agent_from_template': {
-        const parsed = CreateAgentFromTemplateSchema.safeParse(args);
-        if (!parsed.success) {
-          return {
-            content: [
-              {
-                type: 'text',
-                text: JSON.stringify(
-                  {
-                    success: false,
-                    message:
-                      'Invalid arguments for create_agent_from_template. Provide explicit fields (title/systemPrompt/voiceConfig/primaryColor/widgetImageUrl) OR backward-compatible url/sourceUrl aliases plus optional overrides.',
-                    data: {
-                      stage: 'validation',
-                      issues: parsed.error.issues,
-                    },
-                  },
-                  null,
-                  2
-                ),
-              },
-            ],
-          };
-        }
+        const clean = stripMaskedValues(args);
+        const parsed = parseStrict(CreateAgentFromTemplateSchema, clean.value, name);
+        assertAgentWriteConfig(parsed.additionalConfig, name);
 
         let result: any;
         try {
-          result = await createAgentFromTemplateFlow(parsed.data);
+          result = withMaskedNote(await createAgentFromTemplateFlow(parsed), clean.masked);
         } catch (error) {
           result = normalizeToolError(error, 'exception', {
             tool: 'create_agent_from_template',
@@ -5462,6 +5651,7 @@ const handleCallTool = async (request: CallToolRequest) => {
               text: JSON.stringify(result),
             },
           ],
+          ...(result?.success === false ? { isError: true } : {}),
         };
       }
 
@@ -5494,9 +5684,10 @@ const handleCallTool = async (request: CallToolRequest) => {
       }
 
       case 'update_agent': {
-        const validated = UpdateAgentSchema.parse(args);
-        const { agentId, additionalConfig, allowRemoveTools, ...updateFields } = validated;
-        assertAgentUpdateKeys(additionalConfig);
+        const clean = stripMaskedValues(args);
+        const validated = parseStrict(UpdateAgentSchema, clean.value, name);
+        const { agentId, additionalConfig, allowRemoveTools, modelId: modelIdParam, ...updateFields } = validated;
+        assertAgentWriteConfig(additionalConfig, name);
         const existing = unwrapAgentRecord(await getActiveClient().getAgent(agentId));
         const existingId =
           typeof existing.ID === 'string'
@@ -5516,6 +5707,24 @@ const handleCallTool = async (request: CallToolRequest) => {
         };
         if (typeof mergedFields.systemPrompt === 'string' && !String(mergedFields.systemPrompt).trim()) {
           delete mergedFields.systemPrompt;
+        }
+
+        const modelId = modelIdParam ?? (mergedFields.modelId as string | undefined);
+        delete mergedFields.modelId;
+
+        // Switching TTS / STT provider must not keep the old provider's voice or model (the API merges).
+        const voicePatch = mergedFields.voiceConfig as Record<string, any> | undefined;
+        const liveVoice = (existing.voiceConfig ?? {}) as Record<string, any>;
+        for (const part of ['speechGen', 'transcriber']) {
+          const next = voicePatch?.[part];
+          const prev = liveVoice[part];
+          if (!next?.provider || !prev?.provider || next.provider === prev.provider) continue;
+          if (part === 'speechGen' && prev.voiceId && !next.voiceId) {
+            throw new Error(
+              `Switching voiceConfig.speechGen.provider from ${prev.provider} to ${next.provider} needs a voiceId of the new provider (search_voices); the old voice "${prev.voiceId}" does not work there. Nothing was saved.`
+            );
+          }
+          if (prev.modelId && !next.modelId) next.modelId = '';
         }
 
         const nestedMergeKeys = [
@@ -5559,6 +5768,22 @@ const handleCallTool = async (request: CallToolRequest) => {
           }
           mergedFields.nodes = applySystemPromptToExistingNodes(existing.nodes, systemPrompt);
         }
+        if (modelId) {
+          mergedFields.vg_defaultModel = modelId;
+          const nodes = (Array.isArray(mergedFields.nodes) ? mergedFields.nodes : liveNodes) as Record<string, any>[];
+          if (nodes.length > 0) {
+            const index = startNodeIndex(nodes);
+            const patched = (validated.nodes ?? []).some(
+              (n) => n.llmConfig?.modelId && n.llmConfig.modelId !== modelId && (n.id === nodes[index].id || validated.nodes!.length === 1)
+            );
+            if (patched) throw new Error('modelId and nodes[].llmConfig.modelId disagree for the start node. Send one. Nothing was saved.');
+            mergedFields.nodes = nodes.map((node, i) =>
+              i === index
+                ? { ...node, llmConfig: { temperature: 0.5, maxTokens: 2024, ...node.llmConfig, modelId } }
+                : node
+            );
+          }
+        }
         delete mergedFields.ownerID;
         delete mergedFields.ownerId;
 
@@ -5569,18 +5794,21 @@ const handleCallTool = async (request: CallToolRequest) => {
         };
 
         const result = await getActiveClient().updateAgent(agentId, payload);
+        const voiceWarning = shadowedVoiceWarning(existing.nodes, (payload.agent as Record<string, unknown>).nodes ?? existing.nodes);
         return {
           content: [
             {
               type: 'text',
-              text: JSON.stringify(result),
+              text: JSON.stringify(
+                withMaskedNote(voiceWarning ? { ...result, voiceWarning } : result, clean.masked)
+              ),
             },
           ],
         };
       }
 
       case 'patch_agent_prompt': {
-        const validated = PatchAgentPromptSchema.parse(args);
+        const validated = parseStrict(PatchAgentPromptSchema, args, name);
         const result = await patchAgentPromptExact({
           agentId: validated.agentId,
           old_string: validated.old_string ?? '',
@@ -5663,7 +5891,12 @@ const handleCallTool = async (request: CallToolRequest) => {
 
       case 'export_agent': {
         const validated = ExportAgentSchema.parse(args);
-        const result = await getActiveClient().exportAgentTemplate(validated.agentId);
+        const exported: any = await getActiveClient().exportAgentTemplate(validated.agentId);
+        // Channel tokens and keys on the agent record are not imported anyway. Tool and variable secrets
+        // stay: import_agent writes them to the copy, so masking them would break it.
+        const template = exported?.agentTemplate ?? exported?.data?.agentTemplate;
+        if (template?.agentData) template.agentData = maskSecretFields(template.agentData);
+        const result = exported;
         return {
           content: [
             {
@@ -5675,11 +5908,19 @@ const handleCallTool = async (request: CallToolRequest) => {
       }
 
       case 'import_agent': {
-        const validated = ImportAgentSchema.parse(args);
-        const result = await getActiveClient().importAgentTemplate(
-          validated.agentTemplate,
-          validated.agentName,
-          validated.fromAgentId
+        const validated = parseStrict(ImportAgentSchema, args, name);
+        // Accept the export_agent result as is: { agentTemplate } (possibly inside data).
+        let template: any = validated.agentTemplate;
+        while (template && !template.agentData && (template.agentTemplate || template.data)) {
+          template = template.agentTemplate ?? template.data;
+        }
+        if (!template?.agentData?.ID) {
+          throw new Error('agentTemplate is not an exported template (agentTemplate.agentData.ID is missing). Pass the whole export_agent result unchanged.');
+        }
+        const clean = stripMaskedValues(template);
+        const result = withMaskedNote(
+          await getActiveClient().importAgentTemplate(clean.value, validated.agentName),
+          clean.masked
         );
         return {
           content: [
@@ -6418,7 +6659,7 @@ const handleCallTool = async (request: CallToolRequest) => {
       }
 
       case 'update_agent_custom_css': {
-        const validated = UpdateAgentCustomCssSchema.parse(args);
+        const validated = parseStrict(UpdateAgentCustomCssSchema, args, name);
         const result = await getActiveClient().updateAgentCustomCSS(
           validated.agentId,
           validated.customCSS,
@@ -6773,6 +7014,7 @@ const handleCallTool = async (request: CallToolRequest) => {
     }
   } catch (error) {
     return {
+      isError: true,
       content: [
         {
           type: 'text',
@@ -6811,10 +7053,7 @@ const handleGrayLabelCallTool = async (request: CallToolRequest, session: GrayLa
       content: [{ type: 'text' as const, text: 'The voice React snippet is not available on this connection. Use a chat widget mode instead.' }],
     };
   }
-  const result =
-    request.params.name === 'search_mcp_tools' && grayLabelSearchHandler
-      ? await grayLabelSearchHandler(args)
-      : await handleCallTool({ ...request, params: { ...request.params, arguments: args } });
+  const result = await handleCallTool({ ...request, params: { ...request.params, arguments: args } });
   return rebrandValue(result, session.brand);
 };
 

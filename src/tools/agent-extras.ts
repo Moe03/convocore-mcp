@@ -12,6 +12,7 @@ import {
   READ_ANNOTATIONS,
   WRITE_ANNOTATIONS,
 } from './helpers.js';
+import { cautioned } from './caution.js';
 
 const AuditSchema = z.object({
   agentId: z.string().min(1),
@@ -164,7 +165,7 @@ const tools: Tool[] = [
 ];
 
 export const agentExtrasModule: ToolModule = {
-  tools,
+  tools: cautioned(tools, 'send_handoff_reminder'),
   handlers: {
     get_agent_audit_log: wrapHandler('get_agent_audit_log', async (args) => {
       const v = AuditSchema.parse(args);

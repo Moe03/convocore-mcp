@@ -10,6 +10,7 @@ import {
   READ_ANNOTATIONS,
   WRITE_ANNOTATIONS,
 } from './helpers.js';
+import { cautioned } from './caution.js';
 
 const CHANNELS = ['whatsapp', 'messenger', 'instagram'] as const;
 
@@ -88,7 +89,7 @@ const tools: Tool[] = [
 ];
 
 export const channelsModule: ToolModule = {
-  tools,
+  tools: cautioned(tools, 'disconnect_meta_page'),
   handlers: {
     get_agent_channels: wrapHandler('get_agent_channels', async (args) => {
       const v = ChannelsSchema.parse(args);

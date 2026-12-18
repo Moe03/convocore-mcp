@@ -20,6 +20,7 @@ import { customMetricsModule } from './custom-metrics.js';
 import { dashboardChannelsModule } from './dashboard-channels.js';
 import { dashboardWorkspaceModule } from './dashboard-workspace.js';
 import { foldersModule } from './folders.js';
+import { createGuideModule } from './guide.js';
 import type { ToolHandler, ToolModule } from './helpers.js';
 import { kbExtrasModule } from './kb-extras.js';
 import { leadGroupsModule } from './lead-groups.js';
@@ -57,6 +58,7 @@ const BASE_MODULES: ToolModule[] = [
   dashboardChannelsModule,
   dashboardWorkspaceModule,
   usageModule,
+  createGuideModule(),
 ];
 
 function mergeModules(modules: ToolModule[]): {

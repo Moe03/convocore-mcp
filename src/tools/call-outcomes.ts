@@ -11,6 +11,7 @@ import {
   READ_ANNOTATIONS,
   WRITE_ANNOTATIONS,
 } from './helpers.js';
+import { cautioned } from './caution.js';
 
 const ReadSchema = z.object({
   action: z.enum(['list_dnc', 'list_callbacks']),
@@ -47,9 +48,13 @@ const tools: Tool[] = [
       type: 'object',
       properties: {
         action: { type: 'string', enum: ['list_dnc', 'list_callbacks'] },
-        agentId: { type: 'string' },
+        agentId: { type: 'string', description: 'Agent whose outbound calls these are.' },
         campaignId: { type: 'string', description: 'For list_callbacks.' },
-        status: { type: 'string', enum: ['pending', 'dialing', 'done', 'cancelled', 'failed', 'skipped_dnc'] },
+        status: {
+          type: 'string',
+          enum: ['pending', 'dialing', 'done', 'cancelled', 'failed', 'skipped_dnc'],
+          description: 'For list_callbacks: only this status.',
+        },
         onlyThisAgent: { type: 'boolean', description: 'For list_dnc.' },
         mode: LightModeProperty,
       },
@@ -68,14 +73,14 @@ const tools: Tool[] = [
           type: 'string',
           enum: ['add_dnc', 'remove_dnc', 'schedule_callback', 'reschedule_callback', 'cancel_callback'],
         },
-        agentId: { type: 'string' },
+        agentId: { type: 'string', description: 'Agent that places the calls.' },
         phone: { type: 'string', description: 'International format, e.g. +97333001122.' },
         reason: { type: 'string', description: 'For add_dnc.' },
         localDateTime: { type: 'string', description: 'YYYY-MM-DDTHH:mm in local time.' },
         timezone: { type: 'string', description: 'IANA timezone, e.g. Asia/Bahrain.' },
-        campaignId: { type: 'string' },
-        leadName: { type: 'string' },
-        note: { type: 'string' },
+        campaignId: { type: 'string', description: "For schedule_callback: use this campaign's prompt." },
+        leadName: { type: 'string', description: 'For schedule_callback: who is being called.' },
+        note: { type: 'string', description: 'For schedule / reschedule: what the call is about.' },
         callbackId: { type: 'string', description: 'For reschedule_callback / cancel_callback.' },
         mode: LightModeProperty,
       },
@@ -85,7 +90,7 @@ const tools: Tool[] = [
 ];
 
 export const callOutcomesModule: ToolModule = {
-  tools,
+  tools: cautioned(tools, 'call_outcomes_write'),
   handlers: {
     call_outcomes_read: wrapHandler('call_outcomes_read', async (args) => {
       const v = ReadSchema.parse(args);

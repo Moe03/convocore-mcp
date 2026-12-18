@@ -30,6 +30,11 @@ function looksPartialNode(node: Record<string, unknown>): boolean {
   return !hasInstructions;
 }
 
+function isNewNode(node: Record<string, unknown>): boolean {
+  const filled = (v: unknown) => typeof v === 'string' && v.trim().length > 0;
+  return filled(node.instructions) && (filled(node.name) || filled(node.type));
+}
+
 export interface MergeNodesOptions {
   /** Let a patch REMOVE ids from node toolsIds. Default false: toolsIds is union-merged. */
   allowRemoveTools?: boolean;
@@ -95,20 +100,55 @@ export function mergeAgentNodesForUpdate(
     if (typeof n.id === 'string' && n.id.trim()) byId.set(n.id, i);
   });
 
-  for (let i = 0; i < patch.length; i++) {
-    const p = patch[i];
+  const nameOf = (n: Record<string, unknown>) => (typeof n.name === 'string' ? n.name.trim().toLowerCase() : '');
+  const listNodes = () =>
+    current.map((n) => `${String(n.id ?? '(no id)')}${n.name ? ` "${String(n.name)}"` : ''}`).join(', ') || '(none)';
+  const refuse = (why: string): never => {
+    throw new Error(
+      `Refusing to PATCH nodes: ${why}. Nothing was saved. Existing nodes: ${listNodes()}. ` +
+        'Use one of those ids to edit a node. To add a new node, send a new id, name AND non-empty instructions.'
+    );
+  };
+
+  /** Which node an id-less patch means. It must be obvious: a wrong guess replaces a live prompt. */
+  const indexForIdless = (p: Record<string, unknown>): number => {
+    if (p.type === 'start') return startNodeIndex(current);
+    const name = nameOf(p);
+    if (name) {
+      const matches = current.flatMap((n, i) => (nameOf(n) === name ? [i] : []));
+      if (matches.length === 1) return matches[0];
+      return refuse(`the node named "${String(p.name)}" has no id and matches ${matches.length} existing nodes by name`);
+    }
+    const only = current[0];
+    if (current.length === 1 && (!p.type || p.type === only.type)) return 0;
+    return refuse('a node in the patch has no id, so it is unclear which node it edits');
+  };
+
+  for (const p of patch) {
     const id = typeof p.id === 'string' && p.id.trim() ? p.id : undefined;
     let idx = id && byId.has(id) ? byId.get(id)! : -1;
-    if (idx < 0 && i === 0 && current.length > 0) {
-      idx = startNodeIndex(current);
-    } else if (idx < 0 && i < current.length && !id) {
-      idx = i;
+    if (idx < 0 && !id) {
+      idx = indexForIdless(p);
+    } else if (idx < 0 && id) {
+      // An id that matches nothing must never land on the start node: that replaced its prompt.
+      if (p.type === 'start' || id === 'start' || id === '__start__') {
+        idx = startNodeIndex(current);
+        delete p.id;
+      } else if (!isNewNode(p)) {
+        refuse(`no node has id "${id}"`);
+      }
     }
-    if (idx >= 0 && idx < current.length) {
+    if (idx >= 0) {
       current[idx] = mergeRecord(current[idx], p, options);
     } else {
-      current.push(p);
-      if (id) byId.set(id, current.length - 1);
+      // The API requires description and llmConfig on every node.
+      const startLlm = current[startNodeIndex(current)]?.llmConfig;
+      current.push({
+        ...p,
+        description: p.description ?? p.name ?? '',
+        ...(isPlainRecord(startLlm) ? { llmConfig: { ...startLlm, ...(isPlainRecord(p.llmConfig) ? p.llmConfig : {}) } } : {}),
+      });
+      byId.set(id!, current.length - 1);
     }
   }
 

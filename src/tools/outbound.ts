@@ -10,16 +10,59 @@ import {
   requireFor,
   READ_ANNOTATIONS,
 } from './helpers.js';
+import { cautioned } from './caution.js';
+import { toJsonSchema } from './json-schema.js';
+import { OutboundLeadSchema } from './lead-schemas.js';
 
 const E164 = z.string().regex(/^\+[1-9]\d{6,14}$/, 'Use E.164 format, e.g. +15551234567');
+
+const str = (description: string) => z.string().describe(description).optional();
+const bool = (description: string) => z.boolean().describe(description).optional();
+
+const LeadInfoSchema = z
+  .object({
+    username: str('Name of the person.'),
+    email: str('Email address.'),
+    address: str('Postal address.'),
+    company: str('Company name.'),
+    notes: str('Anything else the agent should know.'),
+  })
+  .passthrough();
+
+const CallOptionsSchema = z
+  .object({
+    overrideInitialPrompt: bool("Replace the agent's opening prompt for this call."),
+    currentNode: str('Node id to start the call from.'),
+    awaitListenUrl: bool('Wait for the live-listen URL before starting.'),
+  })
+  .passthrough();
+
+// Strict: a misspelt dryRun must not turn a preview into a billed SMS.
+const SmsOptionsSchema = z
+  .object({
+    dryRun: bool('Validate and return the send plan without sending.'),
+    createConvo: bool('Create or update the SMS conversation. Default true.'),
+    persistToConvo: bool('Store the message on the conversation. Default true.'),
+    skipIfHumanHandoff: bool('Do not send while a human has taken over the chat.'),
+    splitLongMessages: bool('Split messages over 1600 characters.'),
+    sendViaEdge: bool('Send through the edge sender so transcripts stay consistent.'),
+    disableRecordHistory: bool('sendMode=agent: do not save the agent turn.'),
+    initialPrompt: str('sendMode=agent: prompt for the agent writing the text.'),
+    statusCallbackUrl: str('Twilio delivery status callback URL.'),
+    messagingServiceSid: str('Twilio Messaging Service SID (own Twilio account only).'),
+    validityPeriod: z.number().int().min(1).max(14400).describe('Seconds Twilio may keep trying (own account only).').optional(),
+    provideFeedback: bool('Ask Twilio for delivery feedback (own account only).'),
+    smartEncoded: bool('Twilio smart encoding.'),
+  })
+  .strict();
 
 const CallSchema = z.object({
   agentId: z.string().min(1),
   to: E164,
   from: E164.optional(),
   campaignId: z.string().optional(),
-  leadInfo: z.record(z.unknown()).optional(),
-  options: z.record(z.unknown()).optional(),
+  leadInfo: LeadInfoSchema.optional(),
+  options: CallOptionsSchema.optional(),
   channel: z.enum(['phone', 'whatsapp']).optional(),
   requestPermission: z.boolean().optional(),
   permissionMessage: z.string().max(1024).optional(),
@@ -35,21 +78,21 @@ const SmsSchema = z.object({
   mediaUrls: z.array(z.string().url()).max(10).optional(),
   campaignId: z.string().optional(),
   convoId: z.string().optional(),
-  leadInfo: z.record(z.unknown()).optional(),
-  options: z.record(z.unknown()).optional(),
+  leadInfo: LeadInfoSchema.optional(),
+  options: SmsOptionsSchema.optional(),
   mode: LightModeField,
 });
 
 const LeadsSchema = z.object({
   channel: z.enum(['call', 'sms']),
   agentId: z.string().min(1),
-  leads: z.array(z.record(z.unknown())).min(1).max(500),
+  leads: z.array(OutboundLeadSchema).min(1).max(500),
   message: z.string().optional(),
   sendMode: z.enum(['direct', 'agent']).optional(),
   from: E164.optional(),
   campaignId: z.string().optional(),
   contactMethodsPriority: z.array(z.string()).optional(),
-  options: z.record(z.unknown()).optional(),
+  options: SmsOptionsSchema.optional(),
   mode: LightModeField,
 });
 
@@ -65,10 +108,9 @@ const OUTBOUND_ANNOTATIONS = {
 } as const;
 
 const leadInfoProperty = {
-  type: 'object',
-  description:
-    'Optional details about the person (username, email, address, company, notes…) the agent can use to personalize.',
-} as const;
+  ...toJsonSchema(LeadInfoSchema),
+  description: 'Optional details about the person the agent can use to personalize (other keys are passed through).',
+};
 
 const tools: Tool[] = [
   {
@@ -78,7 +120,7 @@ const tools: Tool[] = [
     annotations: READ_ANNOTATIONS,
     inputSchema: {
       type: 'object',
-      properties: { agentId: { type: 'string' }, mode: LightModeProperty },
+      properties: { agentId: { type: 'string', description: 'The agent.' }, mode: LightModeProperty },
       required: ['agentId'],
     },
   },
@@ -90,7 +132,7 @@ const tools: Tool[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        agentId: { type: 'string' },
+        agentId: { type: 'string', description: 'The agent that calls or writes.' },
         to: { type: 'string', description: 'Number to call, E.164 (e.g. +15551234567).' },
         from: {
           type: 'string',
@@ -99,10 +141,7 @@ const tools: Tool[] = [
         },
         campaignId: { type: 'string', description: 'Optional: attribute the call to a campaign.' },
         leadInfo: leadInfoProperty,
-        options: {
-          type: 'object',
-          description: 'Optional per-call agent overrides (e.g. initialPrompt, variables).',
-        },
+        options: { ...toJsonSchema(CallOptionsSchema), description: 'Optional per-call agent overrides.' },
         channel: {
           type: 'string',
           enum: ['phone', 'whatsapp'],
@@ -132,16 +171,16 @@ const tools: Tool[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        agentId: { type: 'string' },
+        agentId: { type: 'string', description: 'The agent that calls or writes.' },
         to: { type: 'string', description: 'Recipient, E.164.' },
         message: { type: 'string', description: 'Text to send. Required for sendMode=direct.' },
-        sendMode: { type: 'string', enum: ['direct', 'agent'] },
+        sendMode: { type: 'string', enum: ['direct', 'agent'], description: 'direct (default) or agent.' },
         from: { type: 'string', description: "Optional: a specific connected number. Defaults to the agent's primary SMS number." },
         mediaUrls: { type: 'array', items: { type: 'string' }, description: 'Up to 10 MMS media URLs.' },
-        campaignId: { type: 'string' },
+        campaignId: { type: 'string', description: 'Optional: attribute the SMS to a campaign.' },
         convoId: { type: 'string', description: 'Optional custom conversation id. Defaults to the recipient digits.' },
         leadInfo: leadInfoProperty,
-        options: { type: 'object', description: 'Optional per-message agent overrides.' },
+        options: { ...toJsonSchema(SmsOptionsSchema), description: 'Optional delivery options.' },
         mode: LightModeProperty,
       },
       required: ['agentId', 'to'],
@@ -155,19 +194,23 @@ const tools: Tool[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        channel: { type: 'string', enum: ['call', 'sms'] },
-        agentId: { type: 'string' },
-        leads: { type: 'array', items: { type: 'object' } },
+        channel: { type: 'string', enum: ['call', 'sms'], description: 'Call or text the leads.' },
+        agentId: { type: 'string', description: 'The agent that calls or writes.' },
+        leads: {
+          type: 'array',
+          items: toJsonSchema(OutboundLeadSchema),
+          description: 'Up to 500 leads, each with userPhone (E.164).',
+        },
         message: { type: 'string', description: 'For channel=sms.' },
         sendMode: { type: 'string', enum: ['direct', 'agent'], description: 'For channel=sms.' },
         from: { type: 'string', description: 'For channel=sms: specific sender number.' },
-        campaignId: { type: 'string' },
+        campaignId: { type: 'string', description: 'For channel=sms: attribute the messages to a campaign.' },
         contactMethodsPriority: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Lead fields to read the phone from, in order. Default ["userPhone", "phone", "userID"].',
+          description: 'For channel=sms: lead fields to read the phone from, in order. Default ["userPhone", "phone", "userID"].',
         },
-        options: { type: 'object' },
+        options: { ...toJsonSchema(SmsOptionsSchema), description: 'For channel=sms: delivery options.' },
         mode: LightModeProperty,
       },
       required: ['channel', 'agentId', 'leads'],
@@ -178,7 +221,7 @@ const tools: Tool[] = [
 const DEFAULT_PHONE_FIELDS = ['userPhone', 'phone', 'userID'];
 
 export const outboundModule: ToolModule = {
-  tools,
+  tools: cautioned(tools, 'start_outbound_call', 'send_sms', 'contact_leads'),
   handlers: {
     get_agent_phone: wrapHandler('get_agent_phone', async (args) => {
       const v = PhoneSchema.parse(args);
@@ -204,13 +247,20 @@ export const outboundModule: ToolModule = {
       const client = getActiveClient();
       const priority = v.contactMethodsPriority?.length ? v.contactMethodsPriority : DEFAULT_PHONE_FIELDS;
       if (v.channel === 'call') {
+        // The call endpoint only dials userPhone / userID, so carry "phone" over.
+        const leads = v.leads.map((lead) =>
+          !lead.userPhone && !lead.userID?.startsWith('+') && lead.phone ? { ...lead, userPhone: lead.phone } : lead
+        );
+        if (!leads.some((lead) => lead.userPhone?.startsWith('+') || lead.userID?.startsWith('+'))) {
+          throw new Error('No lead has a userPhone in E.164 format (starting with +), so nothing would be called.');
+        }
         return applyLightMode(
           v.mode,
           await client.api('POST', '/callLeads', {
             body: {
               agentId: v.agentId,
-              leads: v.leads,
-              leadsPerCampaign: v.leads.length,
+              leads,
+              leadsPerCampaign: leads.length,
               // (sic) the API field is spelled this way.
               contactMethodsPriorty: priority,
             },

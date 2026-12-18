@@ -1,6 +1,6 @@
 // GENERATED — do not edit. Source: custom-vf-nextjs vg-docker/scripts/mcp-schemas/registry.ts (the main zod schemas).
 // Regenerate with `pnpm sync:schemas`.
-// Fields hidden from the compact schemas because they have no description in the zod source (30): disableAutoTranscribeAudio, kbTags, kbTagsDataMap, tabs, translateUserResponse, advanced, vgOptions, nodesSettings.geminiLiveOptions, nodesSettings.enableUIEngineInvoice, nodesSettings.enableUIEngineCalendarBooking, nodesSettings.uiEngineChannelConfig, nodesSettings.uiEngineAllowedTypes, nodesSettings.fallbackModelIds, nodesSettings.startCallPhrases, nodesSettings.smartEndpointing, vg_kb_llm.searchMethod, vg_kb_llm.searchPrompt, vg_kb_llm.modelId, vg_kb_llm.temprature, vg_kb_llm.maxTokens, ui.bgImageVisible, ui.widgetType, ui.enableFixedFeedbackBtns, ui.switchDashboardOnly, ui.voice, topicsConfig.version, topicsConfig.settings, topicsConfig.topics, topicsConfig.updatedAt, topicsConfig.lastDraftedAt
+// Fields hidden from the compact schemas because they have no description in the zod source (28): disableAutoTranscribeAudio, kbTags, kbTagsDataMap, tabs, translateUserResponse, advanced, vgOptions, nodesSettings.geminiLiveOptions, nodesSettings.enableUIEngineInvoice, nodesSettings.enableUIEngineCalendarBooking, nodesSettings.uiEngineChannelConfig, nodesSettings.uiEngineAllowedTypes, nodesSettings.fallbackModelIds, nodesSettings.startCallPhrases, vg_kb_llm.searchMethod, vg_kb_llm.searchPrompt, vg_kb_llm.modelId, vg_kb_llm.temprature, vg_kb_llm.maxTokens, ui.bgImageVisible, ui.enableFixedFeedbackBtns, ui.switchDashboardOnly, ui.voice, topicsConfig.version, topicsConfig.settings, topicsConfig.topics, topicsConfig.updatedAt, topicsConfig.lastDraftedAt
 
 export const ZOD_SCHEMAS = {
  "agentAdvancedFields": {
@@ -95,6 +95,10 @@ export const ZOD_SCHEMAS = {
       },
       "description": "Cached filler/tool-status phrases by language code, generated on save to avoid runtime translation latency."
      },
+     "smartEndpointing": {
+      "type": "object",
+      "description": "Not used by the voice pipeline yet: setting it has no effect. To tune end-of-turn timing use voiceConfig.transcriber.utteranceThreshold (and platformSpecific.deepgram.endpointing for Deepgram). Fields: enabled, waitSeconds, onPunctuationSeconds, onNoPunctuationSeconds, onNumberSeconds. Read the current value with get_agent to see their shapes; send only the fields to change."
+     },
      "stopSpeakPlan": {
       "type": "object",
       "description": "Fields: minWords. Read the current value with get_agent to see their shapes; send only the fields to change."
@@ -106,6 +110,10 @@ export const ZOD_SCHEMAS = {
      "enableEndcallTool": {
       "type": "boolean",
       "description": "Whether to enable endcall tool."
+     },
+     "keypadInput": {
+      "type": "object",
+      "description": "Caller keypad (DTMF) input on phone calls (Twilio and SIP). Fields: enabled, timeoutSeconds, terminator, maxDigits. Read the current value with get_agent to see their shapes; send only the fields to change."
      },
      "haikuToolOnlyRuntime": {
       "type": "boolean",
@@ -127,7 +135,7 @@ export const ZOD_SCHEMAS = {
      },
      "defaultToolOverrides": {
       "type": "object",
-      "description": "Partial overrides for built-in default system tools (forward-call, end-call, human-handoff, google-calendar, outlook-calendar, google-sheets, airtable, shopify, calendly, sms, web-control, web-search). Keyed by tool id from GET /tools/defaults (kind=assignable_system). Fields: forward-call, end-call, human-handoff, google-calendar, outlook-calendar, google-sheets, airtable, shopify, calendly, sms, web-control, web-search. Read the current value with get_agent to see their shapes; send only the fields to change."
+      "description": "Partial overrides for built-in default system tools (forward-call, end-call, send-dtmf, human-handoff, google-calendar, outlook-calendar, google-sheets, airtable, shopify, calendly, sms, web-control, web-search). Keyed by tool id from GET /tools/defaults (kind=assignable_system). Fields: forward-call, end-call, send-dtmf, human-handoff, google-calendar, outlook-calendar, google-sheets, airtable, shopify, calendly, sms, web-control, web-search. Read the current value with get_agent to see their shapes; send only the fields to change."
      }
     },
     "additionalProperties": false,
@@ -158,7 +166,7 @@ export const ZOD_SCHEMAS = {
    },
    "vg_defaultModel": {
     "type": "string",
-    "description": "LEGACY single-prompt only (enableNodes === false): default LLM for the classic Prompt-tab agent. Nodes agents pick models on nodes / nodesSettings; new agents default to enableNodes=true and should not rely on this. One of 136 values (e.g. moonshotai/Kimi-K2-Instruct, moonshotai/Kimi-K3, moonshotai/Kimi-K2.6). Valid values: get_pricing_info section=models (chat models) / list_voice_models (voice) — or read the current value with get_agent."
+    "description": "LEGACY single-prompt only (enableNodes === false): default LLM for the classic Prompt-tab agent. Nodes agents pick models on nodes / nodesSettings; new agents default to enableNodes=true and should not rely on this. One of 140 values (e.g. moonshotai/Kimi-K2-Instruct, moonshotai/Kimi-K3, moonshotai/Kimi-K2.6). Valid values: get_pricing_info section=models (chat models) / list_voice_models (voice) — or read the current value with get_agent."
    },
    "vg_maxTokens": {
     "type": "number",
@@ -171,6 +179,13 @@ export const ZOD_SCHEMAS = {
    "vg_enableAboutContext": {
     "type": "boolean",
     "description": "Enables contextual information about the agent for users."
+   },
+   "vg_allowedDomains": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Websites allowed to load the web chat widget for this agent (example.com, *.example.com). Empty = any website."
    },
    "ifKnowsThreshold": {
     "type": "number",
@@ -185,7 +200,7 @@ export const ZOD_SCHEMAS = {
     "properties": {
      "model": {
       "type": "string",
-      "description": "The model to use for fallback. One of 136 values (e.g. moonshotai/Kimi-K2-Instruct, moonshotai/Kimi-K3, moonshotai/Kimi-K2.6). Valid values: get_pricing_info section=models (chat models) / list_voice_models (voice) — or read the current value with get_agent."
+      "description": "The model to use for fallback. One of 140 values (e.g. moonshotai/Kimi-K2-Instruct, moonshotai/Kimi-K3, moonshotai/Kimi-K2.6). Valid values: get_pricing_info section=models (chat models) / list_voice_models (voice) — or read the current value with get_agent."
      },
      "creditThreshold": {
       "type": "number",
@@ -232,6 +247,15 @@ export const ZOD_SCHEMAS = {
    "vg_kbTopChunks": {
     "type": "number",
     "description": "The number of top chunks retrieved from the knowledge base during a query."
+   },
+   "vg_kbSearchMode": {
+    "type": "string",
+    "enum": [
+     "auto",
+     "always",
+     "tool"
+    ],
+    "description": "How text chats search the knowledge base. auto (default): a small gate model decides per message whether to search and with which queries. always: no gate model; every message except a bare greeting or thanks searches the KB with the customer's own words (most reliable, slightly more KB context per turn). tool: no automatic search; the agent model calls a search_knowledge tool itself. Voice calls ignore this setting."
    },
    "vg_kbCharCount": {
     "type": "number",
@@ -302,6 +326,23 @@ export const ZOD_SCHEMAS = {
       "type": "boolean",
       "description": "Show little whatsapp button on web if it's connected."
      },
+     "launcher": {
+      "type": "object",
+      "description": "Floating avatar (launcher) behaviour for popup widgets. Fields: draggable, greetingAutoHideSeconds, hideGreetingOnMobile, mobileSize, mobileOffsetX, mobileOffsetY, avoidSelectors. Read the current value with get_agent to see their shapes; send only the fields to change."
+     },
+     "widgetType": {
+      "type": "string",
+      "enum": [
+       "direct-chat",
+       "tabs",
+       "assistant"
+      ],
+      "description": "Widget layout. 'direct-chat' (default) is the classic chat bubble window, 'tabs' adds Home / Conversations tabs, 'assistant' is a full-page ChatGPT-style assistant (centered column, no bubbles for the agent, starter prompts, past chats)."
+     },
+     "assistant": {
+      "type": "object",
+      "description": "Settings for the 'assistant' widget layout. Fields: heading, subheading, starterPrompts, starters, starterStyle, backdrop, placeholder, hideHistory. Read the current value with get_agent to see their shapes; send only the fields to change."
+     },
      "switchConversationSides": {
       "type": "boolean",
       "description": "Right-to-left layout: swaps the sides of the chat (user/agent bubbles) for RTL languages such as Arabic."
@@ -329,7 +370,7 @@ export const ZOD_SCHEMAS = {
    },
    "disableRating": {
     "type": "boolean",
-    "description": "Whether to disable the chat end rating feature."
+    "description": "When true, resolving a chat does not send the \"How did we do?\" CSAT survey on any channel."
    },
    "chatEndMessage": {
     "type": "string",
@@ -514,6 +555,10 @@ export const ZOD_SCHEMAS = {
    "hideVapiAnalytics": {
     "type": "boolean",
     "description": "Hides VAPI-specific analytics including cost tracking and voice-related metrics."
+   },
+   "hideSpendAnalytics": {
+    "type": "boolean",
+    "description": "Hides spend (credits per call/chat, cost by component) from white-label clients in Agent Analytics. Workspace owners always see it."
    },
    "hideFunnelAnalytics": {
     "type": "boolean",
@@ -2249,7 +2294,7 @@ export const ZOD_SCHEMAS = {
 export type ZodSchemaKey = keyof typeof ZOD_SCHEMAS;
 
 /** Top-level agent fields PATCH /agents/{id} accepts (backend allowlist). Anything else is rejected with a 400. */
-export const AGENT_UPDATE_ALLOWED_KEYS: readonly string[] = ["title","description","theme","roundedImageURL","branding","customThemeJSONString","chatBgURL","lang","fontFamily","rectangeImageURL","avatarImageUrl","headerImageUrl","bannerImageUrl","enableNodes","nodes","nodesSettings","vg_systemPrompt","vg_initPrompt","vg_initMessages","vg_prompt","vg_temperature","vg_defaultModel","vg_maxTokens","vg_max_messages_history","vg_enableAboutContext","ifKnowsThreshold","enableFallback","fallbackSettings","vg_enableUIEngine","vg_enableUIEngineForms","vg_enableUIEngineInvoice","vg_enableUIEngineCalendarBooking","vg_uiEngineChannelConfig","vg_uiEngineFormNotifyConfig","vg_uiEngineInvoiceConfig","vg_uiEngineCalendarConfig","vg_maxImagesPerCard","funnelConfig","leadCollectionRules","voiceConfig","enableAudioSupport","disableAutoTranscribeAudio","captureIGStories","metaHumanTakeover","vg_kb_llm","vg_kbDefaultDimension","vg_kbTopChunks","vg_kbCharCount","vg_kbDocsNum","kbTags","kbTagsDataMap","proactiveMessage","autoStartWidget","autoOpenWidget","messageDelayMS","scrollAnimation","disableSmoothScroll","buttonsLayout","buttonVariant","inputVariant","tabs","ui","ADVANCED_customCSS","disableRating","chatEndMessage","aiIntroductionMessage","enableAIIntroductionMessage","privacyDisclaimer","gdprCompliance","disableModelAutoUpgrade","acceptFileUpload","disableFileUpload","enableQuickFileUpload","soundEffectUrl","soundEffectEnabled","agentPlatform","customTheme","translateUserResponse","AITranslateTo","enableAITranslate","disableHumanHandoff","alwaysShowHandoff","manualControl","enableVGHandoff","fixedHandoffPopup","UIhandoffTitle","UIhandoffSubtitle","showHandoffEvenIfOffline","persistHandoffOnRefresh","blockInputDuringHandoffRequest","disableHandoffMessages","handoffNowChattingMessage","handoffBackToAiMessage","handoffCancelButtonLabel","disableHandoffStatusMessages","convoTags","topicsConfig","advanced","vgOptions","starred","enableGeoAnalytics","hideVoiceflowAnalytics","hideCallAnalytics","hideConversationMetrics","hideCustomAnalytics","hideVapiAnalytics","hideFunnelAnalytics","marketplace","autoTest","customButtonJSON_STRING","modelId","modelIdLastChangedAt","modelIdLastChangedBy","additionalConfig"];
+export const AGENT_UPDATE_ALLOWED_KEYS: readonly string[] = ["title","description","theme","roundedImageURL","branding","customThemeJSONString","chatBgURL","lang","fontFamily","rectangeImageURL","avatarImageUrl","headerImageUrl","bannerImageUrl","enableNodes","nodes","nodesSettings","vg_systemPrompt","vg_initPrompt","vg_initMessages","vg_prompt","vg_temperature","vg_defaultModel","vg_maxTokens","vg_max_messages_history","vg_enableAboutContext","vg_allowedDomains","ifKnowsThreshold","enableFallback","fallbackSettings","vg_enableUIEngine","vg_enableUIEngineForms","vg_enableUIEngineInvoice","vg_enableUIEngineCalendarBooking","vg_uiEngineChannelConfig","vg_uiEngineFormNotifyConfig","vg_uiEngineInvoiceConfig","vg_uiEngineCalendarConfig","vg_maxImagesPerCard","funnelConfig","leadCollectionRules","voiceConfig","enableAudioSupport","disableAutoTranscribeAudio","captureIGStories","metaHumanTakeover","vg_kb_llm","vg_kbDefaultDimension","vg_kbTopChunks","vg_kbSearchMode","vg_kbCharCount","vg_kbDocsNum","kbTags","kbTagsDataMap","proactiveMessage","autoStartWidget","autoOpenWidget","messageDelayMS","scrollAnimation","disableSmoothScroll","buttonsLayout","buttonVariant","inputVariant","tabs","ui","ADVANCED_customCSS","disableRating","chatEndMessage","aiIntroductionMessage","enableAIIntroductionMessage","privacyDisclaimer","gdprCompliance","disableModelAutoUpgrade","acceptFileUpload","disableFileUpload","enableQuickFileUpload","soundEffectUrl","soundEffectEnabled","agentPlatform","customTheme","translateUserResponse","AITranslateTo","enableAITranslate","disableHumanHandoff","alwaysShowHandoff","manualControl","enableVGHandoff","fixedHandoffPopup","UIhandoffTitle","UIhandoffSubtitle","showHandoffEvenIfOffline","persistHandoffOnRefresh","blockInputDuringHandoffRequest","disableHandoffMessages","handoffNowChattingMessage","handoffBackToAiMessage","handoffCancelButtonLabel","disableHandoffStatusMessages","convoTags","topicsConfig","advanced","vgOptions","starred","enableGeoAnalytics","hideVoiceflowAnalytics","hideCallAnalytics","hideConversationMetrics","hideCustomAnalytics","hideVapiAnalytics","hideSpendAnalytics","hideFunnelAnalytics","marketplace","autoTest","customButtonJSON_STRING","modelId","modelIdLastChangedAt","modelIdLastChangedBy","additionalConfig"];
 
 /** Fields that can never be set through update_agent. */
 export const AGENT_UPDATE_FORBIDDEN_KEYS: readonly string[] = ["SECRET_API_KEY","ownerID","ID","id","VF_DIALOGUE_API_KEY","VF_PROJECT_API_KEY","VF_PROJECT_ID","VF_KB_API_KEY","igAccessToken","tokensUsage","maxTokensUsage","allTimeTriggers","vectorDb","internal"];

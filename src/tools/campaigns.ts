@@ -11,6 +11,7 @@ import {
   READ_ANNOTATIONS,
   WRITE_ANNOTATIONS,
 } from './helpers.js';
+import { cautioned } from './caution.js';
 
 const ReadSchema = z.object({
   action: z.enum(['list', 'get', 'outcomes']),
@@ -92,7 +93,7 @@ const tools: Tool[] = [
 ];
 
 export const campaignsModule: ToolModule = {
-  tools,
+  tools: cautioned(tools, 'campaigns_write'),
   handlers: {
     campaigns_read: wrapHandler('campaigns_read', async (args) => {
       const v = ReadSchema.parse(args);

@@ -93,6 +93,7 @@ const EXPECTED_DOMAIN_TOOLS = [
   'agent_gallery_templates',
   'notification_email',
   'search_mcp_tools',
+  'get_guide',
 ];
 
 describe('domain tools catalog', () => {

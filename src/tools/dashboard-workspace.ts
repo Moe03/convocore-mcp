@@ -237,6 +237,7 @@ const specs: RpcToolSpec[] = [
   {
     name: 'integrations_write',
     kind: 'write',
+    caution: true,
     description:
       'Add, change or remove an integration on an agent, exactly like the dashboard. assign_to_agent also updates an existing setup (call it again with new settings); remove_from_agent removes it. ' +
       'settings by type — google_calendar / outlook_calendar: { connectionId, calendarId, calendarName?, timezone? ("Europe/London" or "GMT+1"), label?, description?, methods? (create-event, check-availability, lookup-events, update-event, delete-event), bookingMode? ("route" = caller picks one calendar, "union" = any free calendar), defaultCallerTimezone? ("" = same as calendar, "ask", or a zone), disableMeetLink? (google, in-person) } — up to 5 calendars per agent; remove one with { calendarId } or all with {}. ' +
@@ -440,7 +441,7 @@ const specs: RpcToolSpec[] = [
       moduleApiName: zohoModule,
       fields: zohoFields,
       page: { type: 'number', description: 'For list / search: page number (default 1).' },
-      perPage: { type: 'number', description: 'For list / search: records per page, max 200 (default 50).' },
+      perPage: { type: 'number', maximum: 200, description: 'For list / search: records per page, max 200 (default 50).' },
       pageToken: { type: 'string', description: 'For list: info.nextPageToken from the previous page (needed past 2000 records).' },
       sortBy: { type: 'string', enum: ['id', 'Created_Time', 'Modified_Time'], description: 'For list.' },
       sortOrder: { type: 'string', enum: ['asc', 'desc'], description: 'For list.' },
@@ -485,6 +486,7 @@ const specs: RpcToolSpec[] = [
   {
     name: 'zoho_crm_records_write',
     kind: 'write',
+    caution: true,
     description:
       'Create, update, upsert or delete records in the connected Zoho CRM (leads, contacts, deals, accounts, custom modules), up to 100 per call, and add notes. ' +
       'Records use Zoho field API names, e.g. { "Last_Name": "Smith", "Email": "a@b.com", "Lead_Status": "New" }; picklist values must match exactly (integrations_read zoho_fields). ' +
@@ -543,6 +545,7 @@ const specs: RpcToolSpec[] = [
         procedure: 'zohoCrm.deleteRecords',
         summary: 'delete records (confirm first)',
         required: ['recordIds'],
+        confirm: true,
         input: (a, client) => withZohoConnection(a, client, 'moduleApiName', 'recordIds', 'triggerWorkflow'),
       },
       add_note: {
@@ -573,7 +576,7 @@ const specs: RpcToolSpec[] = [
       threadId: zohoMailId('For list_messages: one conversation thread'),
       searchKey: { type: 'string', description: 'For search: words or Zoho search syntax.' },
       start: { type: 'number', description: 'For list_messages / search: 1-based offset (default 1).' },
-      limit: { type: 'number', description: 'For list_messages / search: up to 200 (default 25).' },
+      limit: { type: 'number', maximum: 200, description: 'For list_messages / search: up to 200 (default 25).' },
       sortOrder: { type: 'string', enum: ['asc', 'desc'], description: 'For list_messages (default desc, newest first).' },
       messageId: zohoMailId('For get_message'),
       includeHeaders: { type: 'boolean', description: 'For get_message: also return the raw MIME headers.' },
@@ -618,6 +621,7 @@ const specs: RpcToolSpec[] = [
   {
     name: 'zoho_mail_write',
     kind: 'write',
+    caution: true,
     description:
       'Send and manage mail in a connected Zoho Mail mailbox: send, reply (or reply all), forward, drafts, mark read/unread, move, flag, labels, archive, delete, and folder / label management. ' +
       'Works only on mailboxes whose "Allow MCP access" is on (Integrations > Zoho Mail > Manage). Mail is always sent from the mailbox address. ' +
@@ -702,6 +706,7 @@ const specs: RpcToolSpec[] = [
         procedure: 'zohoMail.deleteMessages',
         summary: 'move messages to Trash, or delete for good with permanent=true (confirm first)',
         required: ['folderId', 'messageIds'],
+        confirm: true,
         input: (a, client) => withZohoMailbox(a, client, 'folderId', 'messageIds', 'permanent'),
       },
       create_folder: {
@@ -754,7 +759,7 @@ const specs: RpcToolSpec[] = [
       search: { type: 'string' },
       multiChannelOnly: { type: 'boolean', description: 'For list: only contacts seen on more than one channel.' },
       page: { type: 'number' },
-      limit: { type: 'number', description: 'Default 20, max 100.' },
+      limit: { type: 'number', maximum: 100, description: 'Default 20, max 100.' },
     },
     actions: {
       list: {
@@ -785,6 +790,7 @@ const specs: RpcToolSpec[] = [
   {
     name: 'contacts_write',
     kind: 'write',
+    caution: true,
     description:
       'Merge, split, update consent of, or delete a contact. merge and delete cannot be undone automatically — confirm with the user.',
     required: ['agentId'],
@@ -844,6 +850,7 @@ const specs: RpcToolSpec[] = [
   {
     name: 'agent_backups_write',
     kind: 'write',
+    caution: true,
     description:
       'Back up or roll back an agent. Take a backup (create) BEFORE large edits with update_agent. restore and revert_prompt overwrite the current agent — confirm with the user and create a backup first.',
     required: ['agentId'],
@@ -934,6 +941,7 @@ const specs: RpcToolSpec[] = [
   {
     name: 'tool_sharing',
     kind: 'write',
+    caution: true,
     description:
       'Copy a tool to other agents or share one tool across the workspace. A COPY is independent afterwards; a SHARED tool stays one tool used by many agents, so editing it changes all of them.',
     properties: {
@@ -1038,7 +1046,7 @@ const specs: RpcToolSpec[] = [
       status: { type: 'string' },
       search: { type: 'string' },
       page: { type: 'number' },
-      limit: { type: 'number', description: 'Default 10, max 100.' },
+      limit: { type: 'number', maximum: 100, description: 'Default 10, max 100.' },
       logId: { type: 'number', description: 'For log.' },
       traceId: { type: 'string', description: 'For log_timeline (from a log entry).' },
     },

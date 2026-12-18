@@ -10,6 +10,7 @@ import {
   ListModeField,
   ListModeSchemaDescribe,
 } from './helpers.js';
+import { cautioned } from './caution.js';
 
 const ClientsReadSchema = z
   .object({
@@ -85,8 +86,8 @@ const tools: Tool[] = [
           enum: ['compact', 'full'],
           description: ListModeSchemaDescribe,
         },
-        page: { type: 'number' },
-        pageSize: { type: 'number' },
+        page: { type: 'number', description: 'For list: page number, from 1.' },
+        pageSize: { type: 'number', description: 'For list: default 50, max 200.' },
       },
       required: ['action'],
     },
@@ -121,7 +122,7 @@ const tools: Tool[] = [
 ];
 
 export const clientsModule: ToolModule = {
-  tools,
+  tools: cautioned(tools, 'clients_write'),
   handlers: {
     clients_read: wrapHandler('clients_read', async (args) => {
       const v = ClientsReadSchema.parse(args);

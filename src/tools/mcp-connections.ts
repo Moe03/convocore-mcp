@@ -2,6 +2,7 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { getActiveClient } from '../request-context.js';
 import { type ToolModule, wrapHandler, READ_ANNOTATIONS, WRITE_ANNOTATIONS } from './helpers.js';
+import { cautioned } from './caution.js';
 
 // MCP server connections: other MCP servers (Notion, Linear, Atlassian, ...) that an agent can use as tools.
 // A connection is signed in once (OAuth, in the user's own browser) and belongs to the workspace, or to the
@@ -114,7 +115,7 @@ const tools: Tool[] = [
 ];
 
 export const mcpConnectionsModule: ToolModule = {
-  tools,
+  tools: cautioned(tools, 'delete_mcp_connection'),
   handlers: {
     create_mcp_connect_link: wrapHandler('create_mcp_connect_link', async (args) => {
       const v = LinkSchema.parse(args);

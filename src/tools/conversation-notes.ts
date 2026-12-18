@@ -2,6 +2,7 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { getActiveClient } from '../request-context.js';
 import { type ToolModule, wrapHandler } from './helpers.js';
+import { cautioned } from './caution.js';
 
 const BaseSchema = z.object({
   agentId: z.string().describe('The agent ID'),
@@ -105,7 +106,7 @@ const tools: Tool[] = [
 ];
 
 export const conversationNotesModule: ToolModule = {
-  tools,
+  tools: cautioned(tools, 'delete_conversation_note'),
   handlers: {
     conversation_tags: wrapHandler('conversation_tags', async (args) => {
       const v = TagsSchema.parse(args);

@@ -3,6 +3,51 @@ import { z } from 'zod';
 import { applyListMode, compactLeadsListResult } from '../list-compact.js';
 import { getActiveClient } from '../request-context.js';
 import { type ToolModule, wrapHandler, ListModeField, ListModeSchemaDescribe } from './helpers.js';
+import { cautioned, CONFIRM_PROPERTY, requireConfirm } from './caution.js';
+import { toJsonSchema } from './json-schema.js';
+import { CrmLeadSchema, ImportLeadSchema } from './lead-schemas.js';
+
+/** GET /agents/{id}/leads and GET /leads both cap a page at 100 leads. */
+const MAX_PAGE_SIZE = 100;
+
+const HELP = {
+  agentId: 'Agent whose leads these are.',
+  leadId: 'For get: the lead id.',
+  page: 'For list: page number, from 1.',
+  limit: 'For list: leads per page, max 100 (default 10).',
+  cursor: 'For list without filters: nextCursor of the previous page.',
+  groupName: 'For list / export_filtered: only this lead group.',
+  searchTerm: 'For list / export_filtered: text to look for.',
+  searchField:
+    'Limit searchTerm to one field: userName, userEmail, userPhone, userCompany, userAddress, userWebsite, notes, stage, hotLabel, source, groupName, assignedTo, metric:<key> or captured:<key>. Default: all fields.',
+  propertyFilter: 'For list / export_filtered: comma-separated fields that must be filled, e.g. "userEmail,userPhone".',
+  leadFilters:
+    'For list / export_filtered: JSON string of up to 20 {"field","value"} pairs that must all match (same field names as searchField).',
+  timeRange: 'For export / export_filtered. Default all.',
+  useAgentLeadsEndpoint: 'Leave unset. true forces the filterable agent leads list.',
+  filters: 'For export_filtered: the same filters as an object.',
+};
+
+const FiltersSchema = z
+  .object({
+    groupName: z.string().describe('Only this lead group.').optional(),
+    searchTerm: z.string().describe('Text to look for.').optional(),
+    searchField: z.string().describe(HELP.searchField).optional(),
+    propertyFilter: z.string().describe(HELP.propertyFilter).optional(),
+    leadFilters: z
+      .array(
+        z.object({
+          field: z.string().min(1).describe('Field name (same as searchField).'),
+          value: z.string().min(1).describe('Text the field must contain.'),
+        })
+      )
+      .max(20)
+      .describe('Conditions that must all match.')
+      .optional(),
+    tags: z.array(z.string()).max(20).describe('Leads carrying at least one of these tags.').optional(),
+    timeRange: z.enum(['all', 'last30days']).describe('Default all.').optional(),
+  })
+  .strict();
 
 const LeadsReadSchema = z
   .object({
@@ -11,21 +56,21 @@ const LeadsReadSchema = z
     mode: ListModeField,
     leadId: z.string().optional(),
     page: z.number().int().positive().optional(),
-    limit: z.number().int().positive().max(500).optional(),
+    limit: z
+      .number()
+      .int()
+      .positive()
+      .transform((n) => Math.min(n, MAX_PAGE_SIZE))
+      .optional(),
     cursor: z.string().optional(),
     groupName: z.string().optional(),
     searchTerm: z.string().optional(),
     searchField: z.string().optional(),
     propertyFilter: z.string().optional(),
     leadFilters: z.string().optional(),
-    timeRange: z.string().optional(),
-    useAgentLeadsEndpoint: z
-      .boolean()
-      .optional()
-      .describe(
-        'When true (default for list with filters), uses GET /agents/{id}/leads. When false, uses GET /leads?agentId=.'
-      ),
-    filters: z.record(z.unknown()).optional(),
+    timeRange: z.enum(['all', 'last30days']).optional(),
+    useAgentLeadsEndpoint: z.boolean().optional(),
+    filters: FiltersSchema.optional(),
   })
   .superRefine((v, ctx) => {
     if (v.action === 'get' && !v.leadId) {
@@ -52,8 +97,9 @@ const LeadsWriteSchema = z
     agentId: z.string(),
     leadId: z.string().optional(),
     leadIds: z.array(z.string()).optional(),
-    lead: z.record(z.unknown()).optional(),
-    leads: z.array(z.record(z.unknown())).optional(),
+    lead: CrmLeadSchema.optional(),
+    leads: z.array(ImportLeadSchema).optional(),
+    confirm: z.boolean().optional(),
     rawText: z.string().optional(),
     leadGroupId: z.string().optional(),
     groupId: z.string().optional(),
@@ -136,31 +182,21 @@ const tools: Tool[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        action: {
-          type: 'string',
-          enum: ['list', 'get', 'export', 'export_filtered'],
-        },
-        agentId: { type: 'string' },
-        mode: {
-          type: 'string',
-          enum: ['compact', 'full'],
-          description: ListModeSchemaDescribe,
-        },
-        leadId: { type: 'string' },
-        page: { type: 'number' },
-        limit: { type: 'number' },
-        cursor: { type: 'string' },
-        groupName: { type: 'string' },
-        searchTerm: { type: 'string' },
-        searchField: { type: 'string' },
-        propertyFilter: { type: 'string' },
-        leadFilters: { type: 'string' },
-        timeRange: { type: 'string' },
-        useAgentLeadsEndpoint: { type: 'boolean' },
-        filters: {
-          type: 'object',
-          description: 'Body for export_filtered (groupName, searchTerm, etc.).',
-        },
+        action: { type: 'string', enum: ['list', 'get', 'export', 'export_filtered'] },
+        agentId: { type: 'string', description: HELP.agentId },
+        mode: { type: 'string', enum: ['compact', 'full'], description: ListModeSchemaDescribe },
+        leadId: { type: 'string', description: HELP.leadId },
+        page: { type: 'number', description: HELP.page },
+        limit: { type: 'number', description: HELP.limit },
+        cursor: { type: 'string', description: HELP.cursor },
+        groupName: { type: 'string', description: HELP.groupName },
+        searchTerm: { type: 'string', description: HELP.searchTerm },
+        searchField: { type: 'string', description: HELP.searchField },
+        propertyFilter: { type: 'string', description: HELP.propertyFilter },
+        leadFilters: { type: 'string', description: HELP.leadFilters },
+        timeRange: { type: 'string', enum: ['all', 'last30days'], description: HELP.timeRange },
+        useAgentLeadsEndpoint: { type: 'boolean', description: HELP.useAgentLeadsEndpoint },
+        filters: { ...toJsonSchema(FiltersSchema), description: HELP.filters },
       },
       required: ['action', 'agentId'],
     },
@@ -168,7 +204,7 @@ const tools: Tool[] = [
   {
     name: 'leads_write',
     description:
-      'Create/update/delete/import CRM leads. Actions: create, update, delete, delete_many, import_bulk, magic_import, clear_all, delete_group. Destructive: clear_all deletes every lead on the agent.',
+      'Create/update/delete/import CRM leads. Actions: create, update, delete, delete_many, import_bulk, magic_import, clear_all, delete_group. clear_all deletes every lead on the agent; clear_all, delete_group and delete_many need confirm=true.',
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -191,15 +227,23 @@ const tools: Tool[] = [
             'delete_group',
           ],
         },
-        agentId: { type: 'string' },
-        leadId: { type: 'string' },
-        leadIds: { type: 'array', items: { type: 'string' } },
-        lead: { type: 'object' },
-        leads: { type: 'array', items: { type: 'object' } },
-        rawText: { type: 'string', description: 'For magic_import.' },
-        leadGroupId: { type: 'string' },
-        groupId: { type: 'string', description: 'For delete_group.' },
-        additionalInstructions: { type: 'string' },
+        agentId: { type: 'string', description: HELP.agentId },
+        leadId: { type: 'string', description: 'For update / delete: the lead id.' },
+        leadIds: { type: 'array', items: { type: 'string' }, description: 'For delete_many: lead ids.' },
+        lead: {
+          ...toJsonSchema(CrmLeadSchema),
+          description: 'For create / update (only the fields to change). Uses name / email / phone, not userName etc.',
+        },
+        leads: {
+          type: 'array',
+          items: toJsonSchema(ImportLeadSchema),
+          description: 'For import_bulk: the leads to add. Uses userName / userEmail / userPhone.',
+        },
+        rawText: { type: 'string', description: 'For magic_import: pasted text to extract leads from with AI.' },
+        leadGroupId: { type: 'string', description: 'For magic_import: lead group to put the leads in.' },
+        groupId: { type: 'string', description: 'For delete_group: name of the group whose leads are deleted.' },
+        additionalInstructions: { type: 'string', description: 'For magic_import: how to read the text.' },
+        confirm: CONFIRM_PROPERTY,
       },
       required: ['action', 'agentId'],
     },
@@ -207,7 +251,7 @@ const tools: Tool[] = [
 ];
 
 export const leadsModule: ToolModule = {
-  tools,
+  tools: cautioned(tools, 'leads_write'),
   handlers: {
     leads_read: wrapHandler('leads_read', async (args) => {
       const v = LeadsReadSchema.parse(args);
@@ -222,7 +266,9 @@ export const leadsModule: ToolModule = {
                 v.searchField ||
                 v.propertyFilter ||
                 v.leadFilters ||
-                v.useAgentLeadsEndpoint === true
+                v.useAgentLeadsEndpoint === true ||
+                // The legacy list only pages by cursor.
+                ((v.page ?? 1) > 1 && !v.cursor)
             );
           const raw =
             useAgent || v.useAgentLeadsEndpoint === true
@@ -254,7 +300,8 @@ export const leadsModule: ToolModule = {
             ...(v.searchTerm ? { searchTerm: v.searchTerm } : {}),
             ...(v.searchField ? { searchField: v.searchField } : {}),
             ...(v.propertyFilter ? { propertyFilter: v.propertyFilter } : {}),
-            ...(v.leadFilters ? { leadFilters: v.leadFilters } : {}),
+            // The export endpoint takes the filters as an array, the list endpoint as a JSON string.
+            ...(v.leadFilters ? { leadFilters: JSON.parse(v.leadFilters) } : {}),
             ...(v.timeRange ? { timeRange: v.timeRange } : {}),
           });
       }
@@ -262,11 +309,14 @@ export const leadsModule: ToolModule = {
     leads_write: wrapHandler('leads_write', async (args) => {
       const v = LeadsWriteSchema.parse(args);
       const client = getActiveClient();
+      if (v.action === 'clear_all' || v.action === 'delete_group' || v.action === 'delete_many') {
+        requireConfirm(v.action, v.confirm);
+      }
       switch (v.action) {
         case 'create':
           return client.createLead({
             ...v.lead!,
-            agentId: (v.lead as any)?.agentId ?? v.agentId,
+            agentId: v.agentId,
           });
         case 'update':
           return client.updateLead(v.leadId!, v.agentId, v.lead!);
