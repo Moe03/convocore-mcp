@@ -836,10 +836,26 @@ const specs: RpcToolSpec[] = [
     description:
       'Read the backups and prompt history of an agent. Check here before a risky change, or to find a version to go back to.',
     required: ['agentId'],
-    properties: { agentId },
+    properties: {
+      agentId,
+      backupId: { type: 'string', description: 'For get (an id from list).' },
+      limit: { type: 'integer', minimum: 1, maximum: 50, description: 'For list: backups per page (default 10).' },
+      cursor: { type: 'string', description: 'For list: nextCursor from the previous page.' },
+    },
     actions: {
-      list: { procedure: 'getAgentBackups', summary: 'saved backups (id, date, author)', input: (a) => pick(a, 'agentId') },
-      latest: { procedure: 'getLatestBackup', summary: 'the most recent backup', input: (a) => pick(a, 'agentId') },
+      list: {
+        procedure: 'listAgentBackups',
+        summary:
+          'saved backups, newest first, without their content (id, name, createdAt, userEmail); pass nextCursor as cursor for older ones',
+        input: (a) => pick(a, 'agentId', 'limit', 'cursor'),
+      },
+      get: {
+        procedure: 'getAgentBackup',
+        summary: 'one backup with its full agent template, to inspect before a restore',
+        required: ['backupId'],
+        input: (a) => pick(a, 'agentId', 'backupId'),
+      },
+      latest: { procedure: 'getLatestBackup', summary: 'the most recent backup with its full agent template', input: (a) => pick(a, 'agentId') },
       prompt_history: {
         procedure: 'getAssistChatHistory',
         summary: 'prompt-assistant history with the prompt snapshots that can be restored',

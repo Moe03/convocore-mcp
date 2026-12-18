@@ -98,6 +98,17 @@ describe('gateway-backed tools', () => {
     r = await one('tool_sharing', { action: 'copy', toolId: 't1', targetAgentId: 'a2' });
     assert.deepEqual(r.input, { sourceToolId: 't1', targetAgentId: 'a2' });
 
+    r = await one('agent_backups_read', { action: 'list', agentId: 'a1', limit: 5, cursor: 'b9' });
+    assert.equal(r.procedure, 'listAgentBackups');
+    assert.deepEqual(r.input, { agentId: 'a1', limit: 5, cursor: 'b9' });
+
+    r = await one('agent_backups_read', { action: 'list', agentId: 'a1' });
+    assert.deepEqual(r.input, { agentId: 'a1' });
+
+    r = await one('agent_backups_read', { action: 'get', agentId: 'a1', backupId: 'b1' });
+    assert.equal(r.procedure, 'getAgentBackup');
+    assert.deepEqual(r.input, { agentId: 'a1', backupId: 'b1' });
+
     r = await one('agent_backups_write', { action: 'create', agentId: 'a1' });
     assert.equal(r.procedure, 'saveAgentBackup');
     assert.deepEqual(r.input, { agentId: 'a1' });
