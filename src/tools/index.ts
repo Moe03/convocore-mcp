@@ -30,6 +30,7 @@ import { orgsModule } from './orgs.js';
 import { outboundModule } from './outbound.js';
 import { sipNumbersModule } from './sip-numbers.js';
 import { testingModule } from './testing.js';
+import { twilioNumbersModule } from './twilio-numbers.js';
 import { whatsappModule } from './whatsapp.js';
 
 const BASE_MODULES: ToolModule[] = [
@@ -51,6 +52,7 @@ const BASE_MODULES: ToolModule[] = [
   callLogsModule,
   outboundModule,
   sipNumbersModule,
+  twilioNumbersModule,
   customMetricsModule,
   leadGroupsModule,
   foldersModule,

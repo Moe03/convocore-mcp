@@ -407,7 +407,7 @@ export class ConvocoreClient {
    * Note: workspaceId should be your actual workspace/org ID from Convocore
    */
   async searchAgents(
-    workspaceId: string,
+    workspaceId: string | undefined,
     search?: string,
     page: number = 1,
     limit: number = 50,
@@ -415,7 +415,7 @@ export class ConvocoreClient {
     starredOnly: boolean = false
   ): Promise<any> {
     const params = new URLSearchParams({
-      workspaceId,
+      ...(workspaceId ? { workspaceId } : {}),
       page: page.toString(),
       limit: Math.max(1, Math.min(Math.floor(limit), 50)).toString(),
       sortBy,
@@ -1475,47 +1475,6 @@ export class ConvocoreClient {
   }
 
   // ==================== TWILIO NUMBER METHODS ====================
-
-  /**
-   * Import a Twilio number you already own into the workspace using your own
-   * Twilio account credentials.
-   */
-  async importTwilioNumber(payload: Record<string, unknown>): Promise<any> {
-    return this.request<any>('/utils/import-twilio-number', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  }
-
-  /**
-   * Release (delete) a Twilio number from the workspace.
-   */
-  async releaseTwilioNumber(payload: Record<string, unknown>): Promise<any> {
-    return this.request<any>('/utils/twilio/release-number', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  }
-
-  /**
-   * Repair / re-sync the Twilio webhook configuration for a number.
-   */
-  async checkTwilioNumber(payload: Record<string, unknown>): Promise<any> {
-    return this.request<any>('/utils/twilio/check-number', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  }
-
-  /**
-   * Assign a Twilio number to an agent for SMS handling.
-   */
-  async syncSmsTwilioNumber(payload: Record<string, unknown>): Promise<any> {
-    return this.request<any>('/utils/twilio/sync-sms', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  }
 
   // ==================== INTERACT (WebSocket) METHODS ====================
 

@@ -1426,38 +1426,6 @@ const GetVoiceSchema = z.object({
     .describe('The provider-specific voice ID (e.g. "21m00Tcm4TlvDq8ikWAM" for ElevenLabs Rachel).'),
 });
 
-const ImportTwilioNumberSchema = z.object({
-  payload: z
-    .record(z.any())
-    .describe(
-      'Body for /utils/import-twilio-number. Typically includes your Twilio account SID, auth token, the number to import, optional agentId, and capabilities. Pass the full request body as an object.'
-    ),
-});
-
-const ReleaseTwilioNumberSchema = z.object({
-  payload: z
-    .record(z.any())
-    .describe(
-      'Body for /utils/twilio/release-number. Typically includes the phoneNumber or phoneNumberSid to release. Pass the full request body as an object.'
-    ),
-});
-
-const CheckTwilioNumberSchema = z.object({
-  payload: z
-    .record(z.any())
-    .describe(
-      'Body for /utils/twilio/check-number. Used to repair / re-sync the Twilio webhook configuration for a number. Typically includes the phoneNumber or phoneNumberSid.'
-    ),
-});
-
-const SyncSmsTwilioNumberSchema = z.object({
-  payload: z
-    .record(z.any())
-    .describe(
-      'Body for /utils/twilio/sync-sms. Assigns a Twilio number to an agent for SMS handling. Typically includes phoneNumber (or sid) and agentId.'
-    ),
-});
-
 const InteractWithAgentSchema = z.object({
   agentId: z.string().min(1).describe('The ID of the agent to interact with.'),
   convoId: z
@@ -2090,7 +2058,6 @@ function mergeDeep<T extends Record<string, unknown>>(base: T, override?: Record
   return out as T;
 }
 
-let autoResolvedWorkspaceCache: string | null = null;
 
 function extractAgentsFromListResult(listResult: any): any[] {
   if (Array.isArray(listResult)) return listResult;
@@ -2121,32 +2088,13 @@ async function findExistingAgentByExactTitle(title: string): Promise<any | null>
   return sorted[0] ?? null;
 }
 
-async function resolveWorkspaceId(): Promise<string> {
-  if (getActiveConfig().workspaceId && getActiveConfig().workspaceId!.trim().length > 0) {
-    return getActiveConfig().workspaceId!.trim();
-  }
-
-  if (autoResolvedWorkspaceCache) {
-    return autoResolvedWorkspaceCache;
-  }
-
-  const listResult = await getActiveClient().listAgents({ limit: 1 });
-  const agents = extractAgentsFromListResult(listResult);
-  const ownerCandidate = agents.find(
-    (agent: any) =>
-      (typeof agent?.ownerID === 'string' && agent.ownerID.trim().length > 0) ||
-      (typeof agent?.ownerId === 'string' && agent.ownerId.trim().length > 0)
-  );
-
-  const workspaceId = ownerCandidate?.ownerID || ownerCandidate?.ownerId;
-  if (typeof workspaceId === 'string' && workspaceId.trim().length > 0) {
-    autoResolvedWorkspaceCache = workspaceId.trim();
-    return autoResolvedWorkspaceCache;
-  }
-
-  throw new Error(
-    'Could not auto-detect workspaceId from workspace secret context. Set CONVOCORE_WORKSPACE_ID in MCP config.'
-  );
+/**
+ * Workspace id for routes that take one in the path. The API falls back to the workspace of the key
+ * when the id is not one the caller may use, so without a configured id any placeholder means "mine".
+ * Never cache an id here: the hosted server serves every customer from one process.
+ */
+function workspaceRef(): string {
+  return getActiveConfig().workspaceId?.trim() || 'me';
 }
 
 type AgentPromptTarget =
@@ -2953,7 +2901,7 @@ async function createAgentFromTemplateFlowCore(args: z.infer<typeof CreateAgentF
   } = args;
 
   const sourceUrl = sourceUrlInput ?? url;
-  const resolvedWorkspaceId = await resolveWorkspaceId();
+  const resolvedWorkspaceId = getActiveConfig().workspaceId?.trim() || undefined;
   const enableAutoRagResolved = enableAutoRag !== false;
   const appendStandards = appendStandardPromptClauses !== false;
   const attachSearch = attachWebSearchTool !== false;
@@ -2976,7 +2924,7 @@ async function createAgentFromTemplateFlowCore(args: z.infer<typeof CreateAgentF
     stage = 'scrape_url';
     let scrapeResult: any;
     try {
-      scrapeResult = await getActiveClient().scrapeUrl(resolvedWorkspaceId, sourceUrl);
+      scrapeResult = await getActiveClient().scrapeUrl(workspaceRef(), sourceUrl);
     } catch (error) {
       return normalizeToolError(error, stage, {
         tool: 'create_agent_from_template',
@@ -4973,57 +4921,6 @@ const coreTools: Tool[] = [
     },
   },
   {
-    name: 'import_twilio_number',
-    description:
-      'Import a Twilio SMS/voice number you already own into the workspace (uses your Twilio account credentials). ' +
-      'This is NOT a WhatsApp Cloud API connection; do not use it for waNumbers/Meta WhatsApp. ' +
-      'Pass the full request body for /utils/import-twilio-number as an object — typically includes your Twilio account SID, auth token, the phone number, optional agentId and capabilities.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        payload: { type: 'object', description: 'Full request body object for /utils/import-twilio-number.' },
-      },
-      required: ['payload'],
-    },
-  },
-  {
-    name: 'release_twilio_number',
-    description:
-      'Release (delete) a Twilio SMS/voice number from the workspace. This does not remove WhatsApp Cloud API waNumbers. Pass the full request body for /utils/twilio/release-number as an object — typically includes phoneNumber or phoneNumberSid.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        payload: { type: 'object', description: 'Full request body object for /utils/twilio/release-number.' },
-      },
-      required: ['payload'],
-    },
-  },
-  {
-    name: 'check_twilio_number',
-    description:
-      'Repair / re-sync the Twilio SMS/voice webhook configuration for a number (useful when call/SMS routing breaks). This does not check WhatsApp Cloud API health. ' +
-      'Pass the full request body for /utils/twilio/check-number as an object — typically includes phoneNumber or phoneNumberSid.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        payload: { type: 'object', description: 'Full request body object for /utils/twilio/check-number.' },
-      },
-      required: ['payload'],
-    },
-  },
-  {
-    name: 'sync_sms_twilio_number',
-    description:
-      'Assign a Twilio number to an agent for SMS handling. This is SMS only; WhatsApp routing uses waNumbers/{phoneId}, origin "whatsapp", and Meta Cloud API. Pass the full request body for /utils/twilio/sync-sms as an object — typically includes phoneNumber (or sid) and agentId.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        payload: { type: 'object', description: 'Full request body object for /utils/twilio/sync-sms.' },
-      },
-      required: ['payload'],
-    },
-  },
-  {
     name: 'interact_with_agent',
     description:
       "Send one test message to one of the user's Convocore agents and return the agent's reply, exactly as a customer chatting with it would see it. " +
@@ -5865,9 +5762,8 @@ const handleCallTool = async (request: CallToolRequest) => {
 
       case 'search_agents': {
         const validated = SearchAgentsSchema.parse(args ?? {});
-        const resolvedWorkspaceId = await resolveWorkspaceId();
         const result = await getActiveClient().searchAgents(
-          resolvedWorkspaceId,
+          getActiveConfig().workspaceId?.trim() || undefined,
           validated.search,
           validated.page,
           validated.limit,
@@ -6364,9 +6260,8 @@ const handleCallTool = async (request: CallToolRequest) => {
           };
         }
 
-        const resolvedWorkspaceId = await resolveWorkspaceId();
         const useProxy = validated.useProxy === true;
-        const result = await getActiveClient().scrapeUrl(resolvedWorkspaceId, urlList[0], {
+        const result = await getActiveClient().scrapeUrl(workspaceRef(), urlList[0], {
           useProxy,
         });
         return {
@@ -6791,38 +6686,6 @@ const handleCallTool = async (request: CallToolRequest) => {
       case 'get_voice': {
         const validated = GetVoiceSchema.parse(args);
         const result = await getActiveClient().getVoice(validated.provider, validated.voiceId);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result) }],
-        };
-      }
-
-      case 'import_twilio_number': {
-        const validated = ImportTwilioNumberSchema.parse(args);
-        const result = await getActiveClient().importTwilioNumber(validated.payload);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result) }],
-        };
-      }
-
-      case 'release_twilio_number': {
-        const validated = ReleaseTwilioNumberSchema.parse(args);
-        const result = await getActiveClient().releaseTwilioNumber(validated.payload);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result) }],
-        };
-      }
-
-      case 'check_twilio_number': {
-        const validated = CheckTwilioNumberSchema.parse(args);
-        const result = await getActiveClient().checkTwilioNumber(validated.payload);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result) }],
-        };
-      }
-
-      case 'sync_sms_twilio_number': {
-        const validated = SyncSmsTwilioNumberSchema.parse(args);
-        const result = await getActiveClient().syncSmsTwilioNumber(validated.payload);
         return {
           content: [{ type: 'text', text: JSON.stringify(result) }],
         };
