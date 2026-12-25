@@ -183,6 +183,8 @@ export const TOOL_TITLES: Record<string, string> = {
   sms_numbers_write: 'Manage SMS numbers',
   sip_numbers_read: 'Read SIP trunk numbers',
   sip_numbers_write: 'Manage SIP trunk numbers',
+  sip_trunks_read: 'Read SIP trunks',
+  sip_trunks_write: 'Manage SIP trunks',
 
   // Channels
   get_channel_integration_spec: 'Get channel integration spec',
@@ -297,6 +299,7 @@ export const OPEN_WORLD_TOOLS = new Set([
   'notification_email',
   'sms_numbers_write',
   'sip_numbers_write',
+  'sip_trunks_write',
 ]);
 
 /** Fill in title (and hints for core tools) without overriding what a tool already declares; openWorldHint is set here. */

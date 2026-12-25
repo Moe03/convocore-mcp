@@ -299,6 +299,7 @@ Usage for many agents: \`get_agent_usage_bulk\` (max 20). KB audits: \`get_kb_do
 Connect WhatsApp / Messenger / Instagram: \`create_channel_connect_link\`, show the \`url\` (the user signs in with Meta; no dashboard login), and when they say done confirm with \`get_agent_channels\`.
 Never claim a channel is connected without that check.
 Bot not replying: \`get_agent_channels\`, then \`workspace_read\` action=logs (then log_timeline); Messenger / Instagram: \`meta_pages_read\` check_subscriptions; WhatsApp: \`get_whatsapp_ai_rules\`.
+SIP trunks (host + login, several accounts per host): \`sip_trunks_read\` / \`sip_trunks_write\` (verify, create, update, delete). create and update ring a phone the user picks.
 SIP / Telnyx numbers: \`sip_numbers_read\` (list, trunks) / \`sip_numbers_write\` (add, assign or move, detach, remove). Call from one with \`start_outbound_call\` using it as from.
 SMS numbers: \`sms_numbers_read\` / \`sms_numbers_write\`.
 Email channel: \`email_channel_read\` / \`email_channel_write\` (create_domain, user adds DNS records, verify_domain, create_inbox).
