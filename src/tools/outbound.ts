@@ -127,7 +127,7 @@ const tools: Tool[] = [
   {
     name: 'start_outbound_call',
     description:
-      "Place a REAL outbound call now: the agent calls the \"to\" number and talks to whoever answers. Bills voice minutes. Confirm the number with the user first. channel=phone (default) calls from the agent's assigned number. channel=whatsapp is a WhatsApp voice call from one of its WhatsApp numbers with voice calling on; if the customer has not allowed calls they get a permission prompt and NO call is placed (status \"permission_requested\"; call again once they accept). WhatsApp allows 1 prompt per customer per 24 hours and 2 per 7 days, within 24 hours of their last message.",
+      "Place a REAL outbound call now: the agent calls the \"to\" number and talks to whoever answers. Bills voice minutes. channel=phone (default) calls from the agent's assigned number. channel=whatsapp is a WhatsApp voice call from one of its WhatsApp numbers with voice calling on; if the customer has not allowed calls they get a permission prompt and NO call is placed (status \"permission_requested\"; call again once they accept). WhatsApp allows 1 prompt per customer per 24 hours and 2 per 7 days, within 24 hours of their last message.",
     annotations: OUTBOUND_ANNOTATIONS,
     inputSchema: {
       type: 'object',
@@ -189,7 +189,7 @@ const tools: Tool[] = [
   {
     name: 'contact_leads',
     description:
-      "Call or text a LIST of leads in one go (real calls / real SMS, billed). channel=call queues a call to each lead; channel=sms sends each a message (message required unless sendMode=agent). leads are lead objects from leads_read with a phone. Max 500 per call. Confirm the audience with the user first. For scheduled dialing use campaigns_write.",
+      "Call or text a LIST of leads in one go (real calls / real SMS, billed). channel=call queues a call to each lead; channel=sms sends each a message (message required unless sendMode=agent). leads are lead objects from leads_read with a phone. Max 500 per call. For scheduled dialing use campaigns_write.",
     annotations: OUTBOUND_ANNOTATIONS,
     inputSchema: {
       type: 'object',

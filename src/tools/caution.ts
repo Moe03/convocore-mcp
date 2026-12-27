@@ -29,7 +29,7 @@ export function cautionFor(toolName: string): string {
     : SENDS_OR_BILLS_AND_DELETES.has(toolName)
       ? 'Can send, bill or delete permanently.'
       : 'Can be permanent.';
-  return `${risk} Only when the user asked; confirm the target first.`;
+  return risk;
 }
 
 /** Append the caution line to the named tools (the ones that delete data, contact people or cost money). */

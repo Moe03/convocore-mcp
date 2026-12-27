@@ -92,3 +92,13 @@ describe('tools/list size (Connectors Directory)', () => {
     assert.ok(!text.includes('"create_agent"'));
   });
 });
+
+/** Directory policy: "Tool descriptions contain no instructions about model behavior". State what a tool does instead. */
+it('tool descriptions state facts and give the model no instructions', async () => {
+  const instruction =
+    /confirm (with the user|the target|first|the number)|only (call )?when the user asked|(tell|ask|asking) the user|the user first|do not invent|you (must|should)\b/i;
+  const shouted = /\b(ALWAYS|NEVER|MUST|Do NOT)\b/;
+  const { tools: listed } = await (await connect({ hosted: true })).listTools();
+  const bad = listed.filter((tool) => instruction.test(tool.description ?? '') || shouted.test(tool.description ?? '')).map((tool) => tool.name);
+  assert.deepEqual(bad, []);
+});

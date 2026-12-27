@@ -51,7 +51,7 @@ const specs: RpcToolSpec[] = [
     kind: 'write',
     caution: true,
     description:
-      "Manage a connected WhatsApp number. New numbers are connected with create_channel_connect_link. Confirm with the user before remove.",
+      "Manage a connected WhatsApp number. New numbers are connected with create_channel_connect_link.",
     required: ['agentId', 'phoneId'],
     properties: {
       agentId,
@@ -206,7 +206,7 @@ const specs: RpcToolSpec[] = [
     kind: 'write',
     caution: true,
     description:
-      "Create, edit, delete or send a WhatsApp broadcast campaign: an approved template sent to every lead in a lead group. run sends real WhatsApp messages that Meta bills: run with dryRun=true first and confirm the audience with the user; the real send needs dryRun=false and confirmSend=true.",
+      "Create, edit, delete or send a WhatsApp broadcast campaign: an approved template sent to every lead in a lead group. run sends real WhatsApp messages that Meta bills: dryRun=true previews the audience; the real send needs dryRun=false and confirmSend=true.",
     required: ['agentId'],
     properties: {
       agentId,
@@ -370,7 +370,7 @@ const specs: RpcToolSpec[] = [
       },
       release_rental: {
         procedure: 'releaseRentedNumber',
-        summary: 'give up the rented number of the agent (it stops working; confirm first)',
+        summary: 'give up the rented number of the agent (it stops working)',
         input: (a) => pick(a, 'agentId'),
       },
       test_send: {

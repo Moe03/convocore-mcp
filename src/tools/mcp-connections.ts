@@ -54,7 +54,7 @@ const tools: Tool[] = [
   {
     name: 'list_mcp_connections',
     description:
-      'List the MCP server connections (name, URL, sign-in status: pending / connected / needs_reauth / error) and the agents that use each one. Tokens are never returned. Pass agentId to list only the ones on that agent. Reuse a connected one with attach_mcp_connection instead of asking the user to sign in again.',
+      'List the MCP server connections (name, URL, sign-in status: pending / connected / needs_reauth / error) and the agents that use each one. Tokens are never returned. Pass agentId to list only the ones on that agent. attach_mcp_connection adds a connected one to another agent without a new sign-in.',
     annotations: READ_ANNOTATIONS,
     inputSchema: {
       type: 'object',
@@ -102,7 +102,7 @@ const tools: Tool[] = [
   {
     name: 'delete_mcp_connection',
     description:
-      'Sign out of an MCP server and remove it from EVERY agent that uses it. Confirm with the user first and say which agents lose it (get_mcp_connection lists them).',
+      'Sign out of an MCP server and remove it from EVERY agent that uses it. get_mcp_connection lists the agents that would lose it.',
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: 'object',

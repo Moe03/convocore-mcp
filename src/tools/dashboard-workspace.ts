@@ -296,19 +296,19 @@ const specs: RpcToolSpec[] = [
       },
       google_calendar_disconnect: {
         procedure: 'integrationsHub.disconnectGoogleCalendar',
-        summary: 'disconnect a Google Calendar account (confirm first; refused while agents use it unless force)',
+        summary: 'disconnect a Google Calendar account (refused while agents use it unless force)',
         required: ['connectionId'],
         input: (a) => pick(a, 'connectionId', 'force', 'orgId'),
       },
       outlook_disconnect: {
         procedure: 'outlookCalendar.disconnect',
-        summary: 'disconnect an Outlook account (confirm first)',
+        summary: 'disconnect an Outlook account',
         required: ['connectionId'],
         input: (a) => pick(a, 'connectionId', 'orgId'),
       },
       zoho_disconnect: {
         procedure: 'zohoCrm.disconnect',
-        summary: 'disconnect a Zoho account (confirm first)',
+        summary: 'disconnect a Zoho account',
         required: ['connectionId'],
         input: (a) => pick(a, 'connectionId', 'orgId'),
       },
@@ -342,7 +342,7 @@ const specs: RpcToolSpec[] = [
     name: 'integrations_test',
     kind: 'write',
     description:
-      "Test an agent's integration tools with its real runtime code and settings. inspect (no side effects) shows the exact tools the agent sees. run executes one as if the agent called it: checks and lookups are safe, but create / update / delete events, sheet writes and Airtable creates really happen, so confirm with the user before running those.",
+      "Test an agent's integration tools with its real runtime code and settings. inspect (no side effects) shows the exact tools the agent sees. run executes one as if the agent called it: checks and lookups are safe, but create / update / delete events, sheet writes and Airtable creates really happen.",
     required: ['agentId', 'toolId'],
     properties: {
       agentId,
@@ -371,7 +371,7 @@ const specs: RpcToolSpec[] = [
     name: 'agency_branding',
     kind: 'write',
     description:
-      "Brand the caller's own whitelabel agency (client portal and login page), like the dashboard Agency settings. Whitelabel clients cannot use it. Secrets and provider keys are never returned. update_branding changes only the fields sent; primaryColorHex builds the whole palette, googleFontStack lists Google Fonts in fallback order, defaultLanguage \"ar\" also sets right-to-left. update_login_page merges into the login page; mediaSide is logical (start = left in LTR), headline up to 120 and subtext up to 300 characters, reset=true clears it. upload_asset copies an image to the Convocore CDN and returns its URL: logos up to 1 MB (png/jpg/webp/svg), favicon up to 256 KB (png/ico/svg), login_media / login_background up to 2 MB. URLs must be https. Custom domains are managed on the dashboard. Confirm the brand values with the user before changing a live portal.",
+      "Brand the caller's own whitelabel agency (client portal and login page), like the dashboard Agency settings. Whitelabel clients cannot use it. Secrets and provider keys are never returned. update_branding changes only the fields sent; primaryColorHex builds the whole palette, googleFontStack lists Google Fonts in fallback order, defaultLanguage \"ar\" also sets right-to-left. update_login_page merges into the login page; mediaSide is logical (start = left in LTR), headline up to 120 and subtext up to 300 characters, reset=true clears it. upload_asset copies an image to the Convocore CDN and returns its URL: logos up to 1 MB (png/jpg/webp/svg), favicon up to 256 KB (png/ico/svg), login_media / login_background up to 2 MB. URLs must be https. Custom domains are managed on the dashboard. Changes apply to the live portal at once.",
     properties: {
       branding: { ...zodSchema('agencyBrandingPatch'), description: 'For update_branding: only the fields to change.' },
       loginPage: { ...zodSchema('agencyLoginPagePatch'), description: 'For update_login_page: only the login page fields to change (merged).' },
@@ -466,7 +466,7 @@ const specs: RpcToolSpec[] = [
     kind: 'write',
     caution: true,
     description:
-      'Create, update, upsert or delete records in the connected Zoho CRM, up to 100 per call, and add notes. Records use Zoho field API names, e.g. { "Last_Name": "Smith", "Lead_Status": "New" }; picklist values must match exactly (integrations_read zoho_fields). The result has one entry per record, so partial failures are visible. delete moves records to the Zoho recycle bin; confirm with the user before deleting or bulk-updating.',
+      'Create, update, upsert or delete records in the connected Zoho CRM, up to 100 per call, and add notes. Records use Zoho field API names, e.g. { "Last_Name": "Smith", "Lead_Status": "New" }; picklist values must match exactly (integrations_read zoho_fields). The result has one entry per record, so partial failures are visible. delete moves records to the Zoho recycle bin.',
     required: ['moduleApiName'],
     properties: {
       connectionId: zohoConnection,
@@ -518,7 +518,7 @@ const specs: RpcToolSpec[] = [
       },
       delete: {
         procedure: 'zohoCrm.deleteRecords',
-        summary: 'delete records (confirm first)',
+        summary: 'delete records',
         required: ['recordIds'],
         confirm: true,
         input: (a, client) => withZohoConnection(a, client, 'moduleApiName', 'recordIds', 'triggerWorkflow'),
@@ -593,7 +593,7 @@ const specs: RpcToolSpec[] = [
     kind: 'write',
     caution: true,
     description:
-      'Send and manage mail in a connected Zoho Mail mailbox. Works only on mailboxes with "Allow MCP access" on (Integrations > Zoho Mail > Manage). Mail is sent from the mailbox address; content is HTML unless mailFormat=plaintext. reply takes the recipients from the original (replyAll adds its To/Cc). save_draft with draftId replaces that draft and returns a new draftId. delete moves to Trash unless permanent=true. Sending, forwarding and deleting cannot be undone: confirm with the user first.',
+      'Send and manage mail in a connected Zoho Mail mailbox. Works only on mailboxes with "Allow MCP access" on (Integrations > Zoho Mail > Manage). Mail is sent from the mailbox address; content is HTML unless mailFormat=plaintext. reply takes the recipients from the original (replyAll adds its To/Cc). save_draft with draftId replaces that draft and returns a new draftId. delete moves to Trash unless permanent=true. Sending, forwarding and deleting cannot be undone.',
     properties: {
       connectionId: zohoMailConnection,
       to: zohoMailAddresses('Recipients (send, forward, draft; optional override for reply)'),
@@ -669,7 +669,7 @@ const specs: RpcToolSpec[] = [
       unarchive: zohoMailUpdate('unarchive', 'unarchive messages', []),
       delete: {
         procedure: 'zohoMail.deleteMessages',
-        summary: 'move messages to Trash, or delete for good with permanent=true (confirm first)',
+        summary: 'move messages to Trash, or delete for good with permanent=true',
         required: ['folderId', 'messageIds'],
         confirm: true,
         input: (a, client) => withZohoMailbox(a, client, 'folderId', 'messageIds', 'permanent'),
@@ -688,7 +688,7 @@ const specs: RpcToolSpec[] = [
       },
       delete_folder: {
         procedure: 'zohoMail.deleteFolder',
-        summary: 'delete a folder (confirm first)',
+        summary: 'delete a folder',
         required: ['folderId'],
         input: (a, client) => withZohoMailbox(a, client, 'folderId'),
       },
@@ -757,7 +757,7 @@ const specs: RpcToolSpec[] = [
     kind: 'write',
     caution: true,
     description:
-      'Merge, split, update consent of, or delete a contact. merge and delete cannot be undone automatically — confirm with the user.',
+      'Merge, split, update consent of, or delete a contact. merge and delete cannot be undone automatically.',
     required: ['agentId'],
     properties: {
       agentId,
@@ -834,7 +834,7 @@ const specs: RpcToolSpec[] = [
     kind: 'write',
     caution: true,
     description:
-      "Back up or roll back an agent. restore and revert_prompt overwrite the current agent: confirm with the user and create a backup first.",
+      "Back up or roll back an agent. restore and revert_prompt overwrite the current agent; create saves a backup of it.",
     required: ['agentId'],
     properties: {
       agentId,
@@ -991,7 +991,7 @@ const specs: RpcToolSpec[] = [
       },
       delete_shared: {
         procedure: 'toolSharing.deleteSharedTool',
-        summary: 'delete a shared tool for everyone (confirm first)',
+        summary: 'delete a shared tool for everyone',
         required: ['toolId'],
         input: (a) => pick(a, 'toolId'),
       },

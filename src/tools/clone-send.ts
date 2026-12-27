@@ -150,7 +150,7 @@ const tools: Tool[] = [
   {
     name: 'send_channel_message',
     description:
-      'Push an agent-initiated message onto the conversation channel (WhatsApp, Messenger, Instagram, Telegram, SMS, Discord). Does NOT run the LLM — text is sent as-is. Subject to provider rules (e.g. Meta 24h window). Do NOT use update_conversation_messages for channel delivery (that only updates stored history).',
+      'Push an agent-initiated message onto the conversation channel (WhatsApp, Messenger, Instagram, Telegram, SMS, Discord). Does NOT run the LLM — text is sent as-is. Subject to provider rules (e.g. Meta 24h window). update_conversation_messages only updates stored history and delivers nothing.',
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,

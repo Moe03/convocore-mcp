@@ -3428,7 +3428,7 @@ const coreTools: Tool[] = [
           type: 'array',
           items: AgentNodeInputSchema,
           description:
-            'Optional nodes. If omitted with systemPrompt, MCP creates the start node. Main prompt MUST be nodes[0].instructions.',
+            'Optional nodes. If omitted with systemPrompt, MCP creates the start node. The main prompt is nodes[0].instructions.',
         },
         allowRemoveTools: {
           type: 'boolean',
@@ -3440,7 +3440,7 @@ const coreTools: Tool[] = [
           description:
             'Extra agent fields: same as update_agent additionalConfig (see that tool for each field\'s type and meaning). Fields: ' +
             Object.keys((ZOD_SCHEMAS.agentAdvancedFields as any).properties).join(', ') +
-            '. Do not put the main prompt here. Unknown fields are rejected up front with the valid names.',
+            '. The main prompt belongs in systemPrompt. Unknown fields are rejected up front with the valid names.',
         },
       },
       required: ['title'],
@@ -3457,7 +3457,7 @@ const coreTools: Tool[] = [
         description: { type: 'string', description: 'Short description' },
         systemPrompt: {
           type: 'string',
-          description: 'Main chat / node instructions → nodes[0].instructions only. Do not send vg_instructions.',
+          description: 'Main chat / node instructions → nodes[0].instructions only. vg_instructions is not accepted.',
         },
         voicePrompt: {
           type: 'string',
@@ -3750,7 +3750,7 @@ const coreTools: Tool[] = [
   {
     name: 'export_agent',
     description:
-      'Export an agent template for backup or migration. For import/export, rely on these dedicated OpenAPI routes instead of trying to manually construct the template shape.',
+      'Export an agent template for backup or migration. The result is accepted as is by import_agent.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -3765,7 +3765,7 @@ const coreTools: Tool[] = [
   {
     name: 'import_agent',
     description:
-      'Import an agent from a template produced by export_agent. Pass the whole export_agent result (or its agentTemplate object) unchanged; do not invent it. ' +
+      'Import an agent from a template produced by export_agent. Pass the whole export_agent result (or its agentTemplate object) unchanged. ' +
       'Like the dashboard import, it does not carry branding, funnelConfig, lead rules, avatar images or channel connections. To copy an agent of this workspace prefer clone_agent.',
     inputSchema: {
       type: 'object',

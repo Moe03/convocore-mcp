@@ -220,7 +220,7 @@ const tools: Tool[] = [
   {
     name: 'sip_trunks_write',
     description:
-      "Add, change or delete a SIP trunk (provider host + login). action=create: a new trunk; several accounts on one host are fine with authMode=register. action=update: change trunkId, sending only what changes. create and update place ONE REAL CALL from phoneNumber (a number of that SIP account) to testPhoneNumber (a phone the user can pick up): ask for both numbers and tell the user it will ring. Nothing is saved unless the checks pass. action=verify: check host and login only, no call, nothing saved; do not run it on a login already in use as a trunk. action=delete: delete the trunk AND every number on it (confirm=true). Takes up to a minute; after a timeout check sip_trunks_read before retrying.",
+      "Add, change or delete a SIP trunk (provider host + login). action=create: a new trunk; several accounts on one host are fine with authMode=register. action=update: change trunkId, sending only what changes. create and update place ONE REAL CALL from phoneNumber (a number of that SIP account) to testPhoneNumber (a phone the user can pick up), which rings. Nothing is saved unless the checks pass. action=verify: check host and login only, no call, nothing saved; not suited to a login already in use as a trunk. action=delete: delete the trunk AND every number on it (confirm=true). Takes up to a minute; after a timeout check sip_trunks_read before retrying.",
     annotations: WRITE_ANNOTATIONS,
     inputSchema: {
       type: 'object',
