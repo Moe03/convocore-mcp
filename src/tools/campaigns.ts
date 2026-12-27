@@ -43,7 +43,7 @@ const tools: Tool[] = [
   {
     name: 'campaigns_read',
     description:
-      'Read outbound call campaigns of an agent. Actions: list (paginated, with progress counters: totalLeads, contactedLeads, successfulCalls, missingCalls, onGoingCalls), get (one campaign by campaignId), outcomes (campaignId: progress (totalLeads, called, remaining), status breakdown with counts and percentages (No Answer, Do Not Call, Busy / Call Back Later, Successful, Completed not successful), successRate, upcomingCallbacks, doNotCall numbers from this campaign, and the per-call list with lead, time, duration, status, reason and recording). To change campaigns use campaigns_write; Do Not Call list and callbacks: call_outcomes_read / call_outcomes_write. WhatsApp broadcast campaigns are not covered.',
+      "Read outbound call campaigns of an agent. Actions: list (paginated, with progress counters), get (one campaign by campaignId), outcomes (campaignId: progress, status breakdown with counts and percentages, successRate, upcomingCallbacks, doNotCall numbers, and the per-call list with lead, time, duration, status, reason and recording). WhatsApp broadcasts are in whatsapp_campaigns_read.",
     annotations: READ_ANNOTATIONS,
     inputSchema: {
       type: 'object',
@@ -62,14 +62,7 @@ const tools: Tool[] = [
   {
     name: 'campaigns_write',
     description:
-      'Create, edit, delete, start/stop or restart an outbound call campaign. Actions: ' +
-      'create (campaign needs name + leadGroupName; created stopped unless enabled is true), ' +
-      'update (partial: send only the fields to change in campaign), ' +
-      'delete, ' +
-      'enable (START dialing — places real phone calls to the lead group; resumes where it stopped), ' +
-      'disable (stop), ' +
-      'restart (start again from the first lead; resetConversations=true also clears earlier call conversations). ' +
-      `Campaign fields: ${CAMPAIGN_FIELDS}. The agent needs an assigned phone number before a campaign can start.`,
+      "Create, edit, delete, start/stop or restart an outbound call campaign. Actions: create (campaign needs name + leadGroupName; stopped unless enabled is true), update (campaign with only the fields to change), delete, enable (START dialing: places real phone calls to the lead group; resumes where it stopped), disable (stop), restart (start again from the first lead; resetConversations=true also clears earlier call conversations). The agent needs an assigned phone number before a campaign can start.",
     annotations: WRITE_ANNOTATIONS,
     inputSchema: {
       type: 'object',

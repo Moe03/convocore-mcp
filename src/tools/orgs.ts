@@ -118,9 +118,7 @@ const tools: Tool[] = [
   {
     name: 'orgs_read',
     description:
-      'Read organizations and related membership. Actions: list, search, get, list_clients, list_agents, list_members_and_teams, list_agent_org_clients. ' +
-      'List/search actions default mode=compact (short fields). Use mode=full only when you need complete objects; prefer action=get for one org. ' +
-      'Does NOT create/update/delete — use orgs_write. For end-user client accounts use clients_read.',
+      "Read organizations and their membership. Actions: list, search, get, list_clients, list_agents, list_members_and_teams, list_agent_org_clients. Client accounts are in clients_read.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -162,7 +160,7 @@ const tools: Tool[] = [
   {
     name: 'orgs_write',
     description:
-      'Create/update/delete organizations or assign/unassign an agent to an org. Actions: create, update, delete, assign_agent. For reads use orgs_write siblings orgs_read. Destructive: delete removes the org and associated clients.',
+      "Create, update or delete organizations, or assign/unassign an agent to one. Actions: create, update, delete, assign_agent. delete removes the org and its associated clients.",
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,

@@ -109,7 +109,7 @@ const OUTBOUND_ANNOTATIONS = {
 
 const leadInfoProperty = {
   ...toJsonSchema(LeadInfoSchema),
-  description: 'Optional details about the person the agent can use to personalize (other keys are passed through).',
+  description: "Details about the person the agent can use (other keys pass through).",
 };
 
 const tools: Tool[] = [
@@ -127,7 +127,7 @@ const tools: Tool[] = [
   {
     name: 'start_outbound_call',
     description:
-      'Place a REAL outbound call now: the agent calls the "to" number and talks to whoever answers. Bills voice minutes. Confirm the number with the user first. channel=phone (default) is a normal phone call from the agent\'s assigned number. channel=whatsapp is a WhatsApp voice call from one of the agent\'s WhatsApp numbers (it needs voice calling switched on, see whatsapp_numbers_write set_voice_calling). WhatsApp only lets a business call someone who has allowed it: if they have not, they are sent a permission prompt in the chat and NO call is placed (the result status is "permission_requested"; call again once they accept). WhatsApp allows 1 permission prompt per customer per 24 hours and 2 per 7 days, and the prompt only works within 24 hours of the customer last messaging the number. For many leads at once use contact_leads or a campaign (campaigns_write).',
+      "Place a REAL outbound call now: the agent calls the \"to\" number and talks to whoever answers. Bills voice minutes. Confirm the number with the user first. channel=phone (default) calls from the agent's assigned number. channel=whatsapp is a WhatsApp voice call from one of its WhatsApp numbers with voice calling on; if the customer has not allowed calls they get a permission prompt and NO call is placed (status \"permission_requested\"; call again once they accept). WhatsApp allows 1 prompt per customer per 24 hours and 2 per 7 days, within 24 hours of their last message.",
     annotations: OUTBOUND_ANNOTATIONS,
     inputSchema: {
       type: 'object',
@@ -137,7 +137,7 @@ const tools: Tool[] = [
         from: {
           type: 'string',
           description:
-            "Optional: one of the agent's numbers (a phone number for channel=phone, a WhatsApp number for channel=whatsapp), in E.164 with a leading +. Defaults to the agent's primary number.",
+            "One of the agent's numbers for that channel, E.164. Default: its primary number.",
         },
         campaignId: { type: 'string', description: 'Optional: attribute the call to a campaign.' },
         leadInfo: leadInfoProperty,
@@ -146,17 +146,17 @@ const tools: Tool[] = [
           type: 'string',
           enum: ['phone', 'whatsapp'],
           description:
-            'How to place the call. phone (default): a normal phone call. whatsapp: a WhatsApp voice call; the customer must have allowed calls from your business, otherwise they get a permission prompt and no call is placed.',
+            "phone (default) or whatsapp (a WhatsApp voice call; the customer must have allowed calls, otherwise they get a permission prompt and no call is placed).",
         },
         requestPermission: {
           type: 'boolean',
           description:
-            'channel=whatsapp only. When the customer has not allowed calls yet, send them the permission prompt in the chat (default true). false sends nothing and returns status "no_permission".',
+            'channel=whatsapp only. true (default) sends the permission prompt when calls are not allowed yet; false sends nothing and returns "no_permission".',
         },
         permissionMessage: {
           type: 'string',
           description:
-            'channel=whatsapp only. Text of the permission prompt the customer sees, for example "May we call you about your booking?" (max 1024 characters). A default message is used when empty.',
+            "channel=whatsapp only: text of the permission prompt (max 1024 characters).",
         },
         mode: LightModeProperty,
       },
@@ -189,7 +189,7 @@ const tools: Tool[] = [
   {
     name: 'contact_leads',
     description:
-      'Call or text a LIST of leads in one go (real calls / real SMS, billed). channel=call queues an outbound call to each lead; channel=sms sends each lead a message (message required unless sendMode=agent). leads are lead objects from leads_read (they must carry a phone, e.g. userPhone). Max 500 per call. Confirm the audience with the user first. For scheduled, throttled dialing use a campaign (campaigns_write).',
+      "Call or text a LIST of leads in one go (real calls / real SMS, billed). channel=call queues a call to each lead; channel=sms sends each a message (message required unless sendMode=agent). leads are lead objects from leads_read with a phone. Max 500 per call. Confirm the audience with the user first. For scheduled dialing use campaigns_write.",
     annotations: OUTBOUND_ANNOTATIONS,
     inputSchema: {
       type: 'object',

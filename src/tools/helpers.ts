@@ -108,7 +108,7 @@ export const ListModeField = z
   .optional()
   .default('compact')
   .describe(
-    'compact (default): short summary fields only — token-cheap. full: complete API objects (heavy). Prefer get_* for one item.'
+    "compact (default): short fields. full: complete objects (heavy)."
   );
 
 /** Light-mode field shared by every tool that returns API data. */
@@ -123,7 +123,7 @@ export const LightModeProperty = {
   type: 'string',
   enum: ['compact', 'full'],
   description:
-    'compact (default) = light mode: long text is cut and bulky blobs are replaced by a size marker. full = complete API response.',
+    "full = long fields untrimmed.",
 } as const;
 
 /** Fail with a clear message when an action is missing one of its inputs. */
@@ -148,6 +148,7 @@ export const READ_ANNOTATIONS = {
   openWorldHint: true,
 } as const;
 
+/** Every tool that is not a pure read: the directory rules ask for destructiveHint on anything that changes data. */
 export const WRITE_ANNOTATIONS = {
   readOnlyHint: false,
   destructiveHint: true,
@@ -155,10 +156,3 @@ export const WRITE_ANNOTATIONS = {
   openWorldHint: true,
 } as const;
 
-/** Writes that add or edit data but never delete or overwrite it wholesale. */
-export const CREATE_ANNOTATIONS = {
-  readOnlyHint: false,
-  destructiveHint: false,
-  idempotentHint: false,
-  openWorldHint: true,
-} as const;

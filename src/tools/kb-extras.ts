@@ -121,7 +121,7 @@ const tools: Tool[] = [
       'Create up to 20 KB documents in one request. For many website URLs prefer create_kb_from_urls. For a single doc use create_kb_doc.',
     annotations: {
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: true,
     },
@@ -161,7 +161,7 @@ const tools: Tool[] = [
       'Upload images into the agent KB (optional autoCaption). Backup after you already looked at the photos and labeled the photos in the system prompt — not a substitute for looking at them.',
     annotations: {
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: true,
     },

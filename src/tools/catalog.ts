@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { type ToolModule, wrapHandler } from './helpers.js';
 
 const QUERY_HELP =
-  'What you want to do, in a few words (e.g. "book a call back", "upload a pdf to the knowledge base"). Whole words are matched; filler words are ignored.';
+  "What you want to do in a few words, or an exact tool name.";
 const DETAIL_HELP = 'names = names only; brief (default) = name and description; schema = full tool definition.';
 
 const DOMAINS = [
@@ -139,7 +139,7 @@ export function createSearchCatalogModule(
   const tool: Tool = {
     name: 'search_mcp_tools',
     description:
-      'Search this MCP server\'s tool catalog by keyword/domain before calling other tools. Use when unsure which tool to pick among orgs/clients/leads/agent_tools/variables/kb/testing. detail=names|brief|schema. Does not call the Convocore API.',
+      "Search this server's tools by keyword. detail=schema returns the full input schema with every nested field described; a query that is an exact tool name returns that tool. Does not call the Convocore API.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -164,7 +164,9 @@ export function createSearchCatalogModule(
       search_mcp_tools: wrapHandler('search_mcp_tools', async (args) => {
         const v = SearchSchema.parse(args);
         const domain = v.domain?.toLowerCase().trim();
-        const scored = rank(getCatalog(), v.query, domain).slice(0, v.limit);
+        const catalog = getCatalog();
+        const exact = catalog.find((t) => t.name === v.query.trim());
+        const scored = exact ? [{ tool: exact, score: 100 }] : rank(catalog, v.query, domain).slice(0, v.limit);
 
         const matches = scored.map(({ tool: t, score }) => {
           if (v.detail === 'names') return { name: t.name, score };

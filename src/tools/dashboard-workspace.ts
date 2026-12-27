@@ -152,10 +152,7 @@ const specs: RpcToolSpec[] = [
     name: 'integrations_read',
     kind: 'read',
     description:
-      'See every integration of the workspace exactly like the dashboard Integrations page: Google Calendar, Outlook Calendar, Google Sheets, Airtable, Shopify, Calendly, Zoho CRM, Gmail, Outlook mail, Zoho Mail and Google Drive. ' +
-      'Start with all_connections (every connection id, account, and which agents use it), then agent_integrations to see and debug what one agent has configured (it lists problems such as a missing calendar, a deleted connection or an inbox whose notifications stopped). ' +
-      'resources lists what can be picked for an agent: calendars (google_calendar / outlook_calendar), spreadsheet tabs + header columns (google_sheets, pass sheetId), Airtable bases then tables + fields (pass baseId), Calendly event types, Zoho CRM modules, Shopify store check. ' +
-      'A first connection (OAuth login) is always made by the user on the dashboard Integrations page; everything after that is done with integrations_write and integrations_test.',
+      "See every integration of the workspace: Google and Outlook Calendar, Google Sheets, Airtable, Shopify, Calendly, Zoho CRM, Gmail, Outlook mail, Zoho Mail and Google Drive. resources takes sheetId for sheet tabs and headers, baseId for Airtable tables and fields. A first connection (OAuth login) is made by the user on the dashboard Integrations page.",
     properties: {
       agentId,
       connectionId,
@@ -239,12 +236,7 @@ const specs: RpcToolSpec[] = [
     kind: 'write',
     caution: true,
     description:
-      'Add, change or remove an integration on an agent, exactly like the dashboard. assign_to_agent also updates an existing setup (call it again with new settings); remove_from_agent removes it. ' +
-      'settings by type — google_calendar / outlook_calendar: { connectionId, calendarId, calendarName?, timezone? ("Europe/London" or "GMT+1"), label?, description?, methods? (create-event, check-availability, lookup-events, update-event, delete-event), bookingMode? ("route" = caller picks one calendar, "union" = any free calendar), defaultCallerTimezone? ("" = same as calendar, "ask", or a zone), disableMeetLink? (google, in-person) } — up to 5 calendars per agent; remove one with { calendarId } or all with {}. ' +
-      'google_sheets: { connectionId, sheetId, sheetTabName, method: "read" | "lookup" | "write", sheetName?, sheetDescription?, headerRowIndex?, headerDescriptions? {column: meaning}, identifierColumn?, identityFields? { phone, email, name, custom, customLabel } } — up to 5 sheets; remove one with { sheetId }. ' +
-      'airtable: { connectionId, baseId, tableId?, method?, fieldDescriptions?, identifierField? }. shopify: { connectionId }. calendly: { connectionId }. zoho_crm: { config } (draft it with zoho_auto_configure; config.logTranscript keeps a note with the real messages, including human replies from WhatsApp/dashboard). ' +
-      'gmail / outlook_mail / zoho_mail (the agent answers that inbox): { connectionId, whenToReply? (always | keywords | sentiment | manual), replyDelayMinutes?, replyRule?, humanNotifyRule?, replyLength? (short | medium | long | auto), replyTone?, keywords?, ignoreKeywords?, humanTakeoverEnabled?, humanTakeoverTimeoutMinutes?, notifyWorkspaceOwners? } — also starts inbound notifications. ' +
-      'Get ids from integrations_read (all_connections, resources). After assigning, verify with integrations_read agent_integrations and integrations_test.',
+      'Add, change or remove an integration on an agent, like the dashboard. assign_to_agent also updates an existing setup. settings by type: google_calendar / outlook_calendar { connectionId, calendarId, ... } up to 5 calendars per agent (remove one with { calendarId }, all with {}); bookingMode "route" = caller picks one calendar, "union" = any free calendar; defaultCallerTimezone "" = same as calendar, "ask", or a zone. google_sheets { connectionId, sheetId, sheetTabName, method: read | lookup | write, ... } up to 5 sheets (remove one with { sheetId }). airtable { connectionId, baseId, tableId?, method? }. shopify / calendly { connectionId }. zoho_crm { config } (zoho_auto_configure drafts it). gmail / outlook_mail / zoho_mail { connectionId, whenToReply?, ... }: the agent answers that inbox, and inbound notifications start. Ids come from integrations_read (all_connections, resources).',
     properties: {
       agentId: { type: 'string', description: 'For assign_to_agent / remove_from_agent / calendly_remove_agent / zoho_save_agent_config / zoho_remove_agent: the agent.' },
       agentIds: { type: 'array', items: { type: 'string' }, description: 'For calendly_assign_agents.' },
@@ -350,11 +342,7 @@ const specs: RpcToolSpec[] = [
     name: 'integrations_test',
     kind: 'write',
     description:
-      "Test an agent's integration tools with the agent's REAL runtime code and settings. " +
-      'inspect (no side effects): the exact tool names, descriptions and parameters the agent sees for that integration — use it to debug why the agent misuses a tool. ' +
-      'run: executes one of those tools with the given args, exactly as if the agent called it, and returns its output or error. ' +
-      'Safe checks first: google-calendar / outlook-calendar check-availability or lookup-events, google-sheets read / lookup, airtable read, shopify read, calendly list_event_types / check_availability. ' +
-      'create / update / delete events, sheet writes and Airtable creates really happen — confirm with the user before running those.',
+      "Test an agent's integration tools with its real runtime code and settings. inspect (no side effects) shows the exact tools the agent sees. run executes one as if the agent called it: checks and lookups are safe, but create / update / delete events, sheet writes and Airtable creates really happen, so confirm with the user before running those.",
     required: ['agentId', 'toolId'],
     properties: {
       agentId,
@@ -383,12 +371,7 @@ const specs: RpcToolSpec[] = [
     name: 'agency_branding',
     kind: 'write',
     description:
-      "Brand the caller's own whitelabel agency (client portal + login page), like the dashboard Agency settings. Never another agency; whitelabel clients cannot use it. " +
-      'get: current branding, login page and domain status (secrets and provider keys are never returned). ' +
-      'update_branding { branding }: only the fields sent change — name, logoUrl (round avatar), darkLogoUrl, wideLogoUrl, wideLogoDarkUrl, faviconUrl, brandingText (markdown), primaryColorHex (#RRGGBB, builds the whole palette), themeType (light | dark), themeVariant (default | bordered | flat | faded), themeColorUsage (gradient | colorful | plain), googleFontStack (Google Fonts families in fallback order, e.g. ["Rubik","Almarai"] = Rubik for Latin/digits, Almarai for Arabic), googleFontWeights (default [400,500,700]), customCSS, defaultLanguage (e.g. "ar" — also sets right-to-left), allowedLanguages, mainWebsite, supportEmail, tosPage, privacyPolicyPage, enableClientSignup, disablePasswordLogin. All URLs must be https. ' +
-      'update_login_page { loginPage }: merges into the login page — layout (centered | split), mediaSide (start | end: logical, start = left in LTR / right in RTL), mediaUrl, mediaFit (cover | contain), headline (≤120), subtext (≤300), textPlacement (overlay | below), background { type: theme | color | gradient | image, color, from, to, angle 0-360, imageUrl }, card { style: elevated | bordered | flat | glass, radius: sm | md | lg }, mobileMedia (stack | hide), logo (square | wide | none). Split layout without mediaUrl shows a gradient from the primary colour. reset: true clears it. ' +
-      'upload_asset { kind, sourceUrl | base64 }: copies an image onto the Convocore CDN and returns its URL (then pass it to update_branding / update_login_page). kinds: logo, dark_logo, wide_logo, wide_logo_dark (≤1 MB png/jpg/webp/svg), favicon (≤256 KB png/ico/svg), login_media, login_background (≤2 MB webp/png/jpg/svg). ' +
-      'Custom domains are claimed and verified on the dashboard only. Confirm the brand values with the user before changing a live portal.',
+      "Brand the caller's own whitelabel agency (client portal and login page), like the dashboard Agency settings. Whitelabel clients cannot use it. Secrets and provider keys are never returned. update_branding changes only the fields sent; primaryColorHex builds the whole palette, googleFontStack lists Google Fonts in fallback order, defaultLanguage \"ar\" also sets right-to-left. update_login_page merges into the login page; mediaSide is logical (start = left in LTR), headline up to 120 and subtext up to 300 characters, reset=true clears it. upload_asset copies an image to the Convocore CDN and returns its URL: logos up to 1 MB (png/jpg/webp/svg), favicon up to 256 KB (png/ico/svg), login_media / login_background up to 2 MB. URLs must be https. Custom domains are managed on the dashboard. Confirm the brand values with the user before changing a live portal.",
     properties: {
       branding: { ...zodSchema('agencyBrandingPatch'), description: 'For update_branding: only the fields to change.' },
       loginPage: { ...zodSchema('agencyLoginPagePatch'), description: 'For update_login_page: only the login page fields to change (merged).' },
@@ -430,12 +413,7 @@ const specs: RpcToolSpec[] = [
     name: 'zoho_crm_records_read',
     kind: 'read',
     description:
-      'Browse and search records in the connected Zoho CRM: leads, contacts, deals, accounts or any custom module. ' +
-      'list pages through a module (perPage up to 200; pass info.nextPageToken as pageToken past 2000 records). ' +
-      'search uses Zoho criteria, e.g. "(Lead_Status:equals:New)" or "((Lead_Source:equals:Chat)and(Created_Time:greater_than:2026-10-01T00:00:00+00:00))"; ' +
-      'operators: equals, not_equal, starts_with, in, greater_than, less_than, between. ' +
-      'query runs COQL for anything else, e.g. "select Last_Name, Email, Lead_Status from Leads where Lead_Status = \'New\' order by Created_Time desc limit 200" (a where clause is required; limit max 2000, use "limit 200, 200" to page). ' +
-      'Use integrations_read zoho_fields for the field API names and picklist values.',
+      "Browse and search records in the connected Zoho CRM (leads, contacts, deals, accounts, custom modules). list pages a module (perPage up to 200; info.nextPageToken as pageToken past 2000 records). search uses Zoho criteria, e.g. \"(Lead_Status:equals:New)\" or \"((Lead_Source:equals:Chat)and(Created_Time:greater_than:2026-10-01T00:00:00+00:00))\"; operators: equals, not_equal, starts_with, in, greater_than, less_than, between. query runs COQL (where clause required, limit max 2000), e.g. \"select Last_Name, Email from Leads where Lead_Status = 'New' limit 200\". Field names come from integrations_read zoho_fields.",
     properties: {
       connectionId: zohoConnection,
       moduleApiName: zohoModule,
@@ -488,10 +466,7 @@ const specs: RpcToolSpec[] = [
     kind: 'write',
     caution: true,
     description:
-      'Create, update, upsert or delete records in the connected Zoho CRM (leads, contacts, deals, accounts, custom modules), up to 100 per call, and add notes. ' +
-      'Records use Zoho field API names, e.g. { "Last_Name": "Smith", "Email": "a@b.com", "Lead_Status": "New" }; picklist values must match exactly (integrations_read zoho_fields). ' +
-      'The result has one entry per record (success, id, or the Zoho error code and field), so partial failures are visible. ' +
-      'delete moves records to the Zoho recycle bin; confirm with the user before deleting or bulk-updating.',
+      'Create, update, upsert or delete records in the connected Zoho CRM, up to 100 per call, and add notes. Records use Zoho field API names, e.g. { "Last_Name": "Smith", "Lead_Status": "New" }; picklist values must match exactly (integrations_read zoho_fields). The result has one entry per record, so partial failures are visible. delete moves records to the Zoho recycle bin; confirm with the user before deleting or bulk-updating.',
     required: ['moduleApiName'],
     properties: {
       connectionId: zohoConnection,
@@ -560,12 +535,7 @@ const specs: RpcToolSpec[] = [
     name: 'zoho_mail_read',
     kind: 'read',
     description:
-      'Read a connected Zoho Mail mailbox: its folders, labels and messages. ' +
-      'Each mailbox is open to the MCP only when the user turned on "Allow MCP access" for it in Integrations > Zoho Mail > Manage; otherwise every call is refused. ' +
-      'list_connections shows every mailbox with mcpAccess. list_messages pages through a folder (Inbox by default; folder=Drafts/Sent/Trash or folderId; status unread/read; start + limit up to 200, nextStart for the next page). ' +
-      'search takes plain words (searches everywhere) or Zoho search syntax: "sender:a@b.com", "subject:invoice", "to:x@y.com", "has:attachment", "in:Inbox", "label:VIP", "fromDate:01-Dec-2026", joined with "::" for AND, e.g. "subject:Bill::sender:billing@acme.com::has:attachment". ' +
-      'get_message returns the full HTML body and attachment list; pass the folderId from list/search when the message is not in the Inbox. ' +
-      'Ids are 19-digit numbers: always pass them as strings.',
+      'Read a connected Zoho Mail mailbox: folders, labels and messages. A mailbox is readable only when the user turned on "Allow MCP access" for it (Integrations > Zoho Mail > Manage). list_messages pages a folder (Inbox by default; folder=Drafts/Sent/Trash or folderId; status unread/read; limit up to 200, nextStart for the next page). search takes plain words or Zoho syntax such as "sender:a@b.com", "subject:invoice", "has:attachment", "in:Inbox", "fromDate:01-Dec-2026", joined with "::" for AND. get_message needs folderId when the message is not in the Inbox. Ids are 19-digit numbers, passed as strings.',
     properties: {
       connectionId: zohoMailConnection,
       folderId: zohoMailId('Folder id (from list_folders)'),
@@ -623,12 +593,7 @@ const specs: RpcToolSpec[] = [
     kind: 'write',
     caution: true,
     description:
-      'Send and manage mail in a connected Zoho Mail mailbox: send, reply (or reply all), forward, drafts, mark read/unread, move, flag, labels, archive, delete, and folder / label management. ' +
-      'Works only on mailboxes whose "Allow MCP access" is on (Integrations > Zoho Mail > Manage). Mail is always sent from the mailbox address. ' +
-      'content is HTML by default (mailFormat=plaintext for plain text). reply works out the recipients from the original (replyAll adds its To/Cc, never the mailbox itself). ' +
-      'save_draft without draftId creates a draft; with draftId it replaces that draft and returns the new draftId. ' +
-      'delete moves messages to Trash unless permanent=true. Sending, forwarding and deleting cannot be undone: confirm with the user first. ' +
-      'If a call says the mailbox lacks permission, the user must reconnect it once on Integrations > Zoho Mail (sign in with the same mailbox) to grant full access.',
+      'Send and manage mail in a connected Zoho Mail mailbox. Works only on mailboxes with "Allow MCP access" on (Integrations > Zoho Mail > Manage). Mail is sent from the mailbox address; content is HTML unless mailFormat=plaintext. reply takes the recipients from the original (replyAll adds its To/Cc). save_draft with draftId replaces that draft and returns a new draftId. delete moves to Trash unless permanent=true. Sending, forwarding and deleting cannot be undone: confirm with the user first.',
     properties: {
       connectionId: zohoMailConnection,
       to: zohoMailAddresses('Recipients (send, forward, draft; optional override for reply)'),
@@ -735,7 +700,7 @@ const specs: RpcToolSpec[] = [
       },
       update_label: {
         procedure: 'zohoMail.updateLabel',
-        summary: 'rename or recolour a label',
+        summary: 'rename or recolour it',
         required: ['labelId'],
         input: (a, client) => withZohoMailbox(a, client, 'labelId', 'name', 'color'),
       },
@@ -751,7 +716,7 @@ const specs: RpcToolSpec[] = [
     name: 'contacts_read',
     kind: 'read',
     description:
-      'Read contacts (identities): one person recognised across channels (WhatsApp, Instagram, web chat, calls…). A contact groups that person\'s conversations. Different from leads_read (the CRM lead list).',
+      "Read contacts: one person recognised across channels (WhatsApp, Instagram, web chat, calls) with their conversations. The CRM lead list is leads_read.",
     required: ['agentId'],
     properties: {
       agentId,
@@ -833,6 +798,7 @@ const specs: RpcToolSpec[] = [
   {
     name: 'agent_backups_read',
     kind: 'read',
+    maskSecrets: true,
     description:
       'Read the backups and prompt history of an agent. Check here before a risky change, or to find a version to go back to.',
     required: ['agentId'],
@@ -868,7 +834,7 @@ const specs: RpcToolSpec[] = [
     kind: 'write',
     caution: true,
     description:
-      'Back up or roll back an agent. Take a backup (create) BEFORE large edits with update_agent. restore and revert_prompt overwrite the current agent — confirm with the user and create a backup first.',
+      "Back up or roll back an agent. restore and revert_prompt overwrite the current agent: confirm with the user and create a backup first.",
     required: ['agentId'],
     properties: {
       agentId,
@@ -906,7 +872,7 @@ const specs: RpcToolSpec[] = [
     name: 'code_tools',
     kind: 'write',
     description:
-      'Write, check and run CODE tools: JavaScript that runs inside the agent (no server needed), with declared input and output variables. For tools that call an HTTP API use create_agent_tool. Flow: validate → run with sample inputVars → save.',
+      "Write, check and run code tools: JavaScript that runs inside the agent, with declared input and output variables. Usual order: validate, run with sample inputVars, save. HTTP API tools are made with create_agent_tool.",
     properties: {
       agentId,
       code: { type: 'string', description: 'JavaScript source of the tool.' },
@@ -959,7 +925,7 @@ const specs: RpcToolSpec[] = [
     kind: 'write',
     caution: true,
     description:
-      'Copy a tool to other agents or share one tool across the workspace. A COPY is independent afterwards; a SHARED tool stays one tool used by many agents, so editing it changes all of them.',
+      "Copy a tool to other agents or share one tool across the workspace. A copy is independent; a shared tool is one tool used by many agents, so editing it changes all of them.",
     properties: {
       toolId: { type: 'string' },
       agentId: { type: 'string', description: 'Agent that owns / uses the tool.' },
@@ -1034,8 +1000,9 @@ const specs: RpcToolSpec[] = [
   {
     name: 'generate_lead_funnel',
     kind: 'read',
+    spendsCredits: true,
     description:
-      'Draft lead-funnel steps (qualification stages and scoring) from an agent prompt with AI. Returns the suggested steps only — save them with update_agent funnelConfig. Pass the agent prompt text; get it from get_agent if needed.',
+      'Draft lead-funnel steps (qualification stages and scoring) from an agent prompt with AI. Spends credits. Returns the suggested steps only; save them with update_agent funnelConfig. Pass the agent prompt text; get it from get_agent if needed.',
     required: ['agentPrompt'],
     properties: {
       agentPrompt: { type: 'string', description: 'The agent instructions to analyse.' },
@@ -1092,7 +1059,7 @@ const specs: RpcToolSpec[] = [
     name: 'workspace_write',
     kind: 'write',
     description:
-      'Change workspace settings: name, photo and team members; form-submission notification emails on/off. AI provider keys are set on the dashboard (keys must not pass through chat).',
+      "Change workspace settings: name, photo, team members, and form-submission notification emails. AI provider keys are set on the dashboard.",
     properties: {
       workspaceName: { type: 'string' },
       workspacePhotoURL: { type: 'string' },

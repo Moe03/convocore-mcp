@@ -199,18 +199,7 @@ async function agentsAnalytics(args: Args) {
 const tool: Tool = {
   name: 'usage_read',
   description:
-    'Read usage, credits and activity — everything the dashboard Usage and Analytics pages show — for the whole workspace and per agent. Read only. ' +
-    'Time range: days back from now (default 30, max 400) or an explicit from / to (ISO date like 2026-10-01, or a full ISO datetime). ' +
-    'overview: ONE call with credit balance, plan quota and limits, credits consumed in the range, tokens per model, the top agents (with names) and total activity (conversations, messages, calls, call minutes) — start here for "how is my usage". ' +
-    'top_agents: agents ranked by credits consumed, with share of the total (topN up to 15). ' +
-    'credits: current credit balance. quota: plan limits and current usage (conversations, messages, agents, KB…). ' +
-    'workspace_usage: the Usage page — creditsCharged and creditsConsumed, input/output tokens per model, credits per agent with per-agent models, plus the chart list; add includeCharts for the chart data and includeLogs or logsPage for the credit usage log (what charged how much, and why). ' +
-    'agent_usage (agentId): credits and tokens per model for one agent, plus call minutes. ' +
-    'agent_analytics (agentId): that agent\'s analytics — loads, conversations, metrics, token usage, containment and human-handover stats. ' +
-    'agents_analytics: activity totals for all agents (or agentIds), and per agent with includePerAgent (default true). ' +
-    'clients_analytics: agency only — usage, leads and funnel per whitelabel client and per agent (clientIds to narrow). ' +
-    'email_analytics (agentId): email channel analytics for one agent. ' +
-    'WhatsApp and SMS analytics are in whatsapp_numbers_read / sms_numbers_read, voice calls in call_logs_read, knowledge-base quota in get_kb_quota.',
+    "Read usage, credits and activity for the workspace and per agent, like the dashboard Usage and Analytics pages. Range: days back from now (default 30, max 400) or from / to (ISO date or datetime). overview: credit balance, quota, credits consumed, tokens per model, top agents and total activity in one call. top_agents: agents by credits consumed (topN up to 15). credits: balance. quota: plan limits and current usage. workspace_usage: per model and per agent; includeCharts adds chart data, includeLogs or logsPage the credit log. agent_usage (agentId): credits, tokens and call minutes. agent_analytics (agentId): loads, conversations, metrics, containment, handover. agents_analytics: totals for all agents or agentIds, per agent with includePerAgent (default true). clients_analytics: agency only, per client and agent (clientIds narrows). email_analytics (agentId): email channel.",
   annotations: READ_ANNOTATIONS,
   inputSchema: {
     type: 'object',

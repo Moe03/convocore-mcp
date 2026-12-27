@@ -42,7 +42,7 @@ const tools: Tool[] = [
   {
     name: 'call_outcomes_read',
     description:
-      "Read the Do Not Call list and scheduled callbacks (Call Back Later) for an agent's outbound calls. Actions: list_dnc (numbers that are never dialed by any campaign or outbound call; workspace-wide, onlyThisAgent=true to narrow), list_callbacks (scheduled follow-up calls with time, lead, status pending/dialing/done/cancelled/failed/skipped_dnc; optional campaignId and status filters). Campaign status breakdown: campaigns_read action=outcomes.",
+      "Read the Do Not Call list and scheduled callbacks. Actions: list_dnc (numbers never dialed; workspace-wide, onlyThisAgent=true narrows), list_callbacks (callbacks with time, lead and status pending/dialing/done/cancelled/failed/skipped_dnc; optional campaignId and status).",
     annotations: READ_ANNOTATIONS,
     inputSchema: {
       type: 'object',
@@ -64,7 +64,7 @@ const tools: Tool[] = [
   {
     name: 'call_outcomes_write',
     description:
-      'Manage Do Not Call numbers and scheduled callbacks. Actions: add_dnc (phone, reason: block a number for every campaign and outbound call), remove_dnc (phone), schedule_callback (phone + localDateTime "YYYY-MM-DDTHH:mm" in the lead\'s local time; optional timezone (IANA, default campaign then workspace timezone), campaignId to use that campaign\'s prompt, leadName, note: the call is placed automatically at that time), reschedule_callback (callbackId + localDateTime and/or timezone/note), cancel_callback (callbackId). A number on the Do Not Call list cannot get a callback.',
+      "Manage Do Not Call numbers and scheduled callbacks. Actions: add_dnc (phone, reason: blocks a number for every campaign and outbound call), remove_dnc (phone), schedule_callback (phone + localDateTime \"YYYY-MM-DDTHH:mm\" in the lead's local time; optional timezone (IANA), campaignId to use its prompt, leadName, note: the call is placed automatically at that time), reschedule_callback (callbackId + localDateTime and/or timezone/note), cancel_callback (callbackId). A Do Not Call number cannot get a callback.",
     annotations: WRITE_ANNOTATIONS,
     inputSchema: {
       type: 'object',

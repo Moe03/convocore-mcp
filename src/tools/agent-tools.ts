@@ -2,6 +2,7 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { getActiveClient } from '../request-context.js';
 import { startNodeIndex } from '../merge-agent-nodes.js';
+import { maskAgentAndToolSecrets } from '../secret-mask.js';
 import { parseStrict, stripMaskedValues, withMaskedNote } from '../strict-args.js';
 import { unwrapAgentRecord } from '../text-patch.js';
 import { type ToolModule, wrapHandler } from './helpers.js';
@@ -217,7 +218,7 @@ const tools: Tool[] = [
   {
     name: 'list_agent_tools',
     description:
-      'List the HTTP/API actions configured on a Convocore agent (the integrations the agent itself can call while chatting with customers, each with a name, URL and method). Read-only: returns the saved configuration and never calls the URLs. These are agent settings, not tools of this connector. An action is active only when its id is in a node toolsIds (see get_agent).',
+      "List the HTTP/API actions configured on a Convocore agent (what the agent itself can call while chatting with customers). Returns the saved configuration and never calls the URLs. An action is active only when its id is in a node's toolsIds (see get_agent).",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -249,15 +250,10 @@ const tools: Tool[] = [
   {
     name: 'create_agent_tool',
     description:
-      'Add an HTTP/API tool to a Convocore agent. Requires tool.name + tool.description. ' +
-      'INPUTS — either (a) tool.variablesIds: ids of existing agent variables (create_agent_variable first), or (b) tool.fields[]: each entry needs key (the argument name — NOT "name"), type (string|number|boolean), in (body|query|header|path), plus description and required. ' +
-      'REQUEST — simple tools: method + serverUrl (inputs are sent by their "in" location). Exact request shape: tool.httpRequest = { enabled: true, method, url, headers, query, bodyType: "json", bodyTemplate, bodyTemplateMode: "exact" }. In bodyTemplate/headers/query/url reference a variable with {{var:VARIABLE_ID}}; a value that is only that token keeps its number/boolean type. Fixed values are written literally. ' +
-      'SECRETS — store an API key as an environment variable (create_agent_variable with isEnv: true; the value lives in defaultValue) and reference it with {{var:ID}}. Env variables must NOT be listed in variablesIds: they are resolved automatically and never shown to the model. ' +
-      'An unfilled optional input sends its defaultValue; an input with no value and no default blocks the call with "Unresolved request values". ' +
-      'By default the new tool is attached to the start node (nodes[].toolsIds) so the model can call it; pass attachToStartNode: false to skip. Verify with test_agent_tool_request.',
+      "Add an HTTP/API tool to a Convocore agent. Needs tool.name and tool.description. Inputs: tool.variablesIds (ids from create_agent_variable) or tool.fields[] with key (not \"name\"), type (string|number|boolean), in (body|query|header|path), description, required. Request: method + serverUrl, or an exact one with tool.httpRequest = { enabled: true, method, url, headers, query, bodyType: \"json\", bodyTemplate, bodyTemplateMode: \"exact\" }. Reference a variable with {{var:VARIABLE_ID}}; a value that is only that token keeps its number/boolean type. Secrets: store API keys as an environment variable (isEnv: true, value in defaultValue) and reference it with {{var:ID}}; it is never shown to the agent's model and does not belong in variablesIds. An unfilled optional input sends its defaultValue; an input with no value and no default blocks the call. The tool is attached to the start node unless attachToStartNode=false.",
     annotations: {
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: true,
     },
@@ -275,7 +271,7 @@ const tools: Tool[] = [
         attachToStartNode: {
           type: 'boolean',
           description:
-            'Default true: adds the new tool id to the start node toolsIds so the agent can call it. A tool that is not in any node toolsIds is never offered to the model.',
+            "Default true: adds the tool to the start node. A tool in no node toolsIds is never offered to the model.",
         },
       },
       required: ['agentId', 'tool'],
@@ -284,11 +280,7 @@ const tools: Tool[] = [
   {
     name: 'update_agent_tool',
     description:
-      'Patch an existing Convocore agent tool by toolId. Pass only fields to change inside tool{}. ' +
-      'For a built-in tool (human-handoff, google-calendar, web-search, ...) pass its id as toolId plus agentId; ' +
-      'the change is saved on that agent, the same place the dashboard saves it. ' +
-      'human-handoff takes notifyEmails, includeWorkspaceEmails and notifyWhatsappNumbers (WhatsApp alert numbers, ' +
-      'international format, comma separated or a list; needs WhatsApp alerts on in the workspace settings).',
+      "Change an agent tool by toolId, sending only the fields to change inside tool{}. For a built-in tool (human-handoff, google-calendar, web-search, ...) pass its id as toolId plus agentId. human-handoff takes notifyEmails, includeWorkspaceEmails and notifyWhatsappNumbers (international format, comma separated or a list; needs WhatsApp alerts on in the workspace settings).",
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -337,16 +329,16 @@ export const agentToolsModule: ToolModule = {
   handlers: {
     list_agent_tools: wrapHandler('list_agent_tools', async (args) => {
       const v = ListSchema.parse(args);
-      return getActiveClient().listAgentTools(v.agentId);
+      return maskAgentAndToolSecrets(await getActiveClient().listAgentTools(v.agentId));
     }),
     get_agent_tool: wrapHandler('get_agent_tool', async (args) => {
       const v = GetSchema.parse(args);
-      return getActiveClient().getAgentTool(v.toolId);
+      return maskAgentAndToolSecrets(await getActiveClient().getAgentTool(v.toolId));
     }),
     create_agent_tool: wrapHandler('create_agent_tool', async (args) => {
       const { value, masked } = stripMaskedValues(args);
       const v = parseStrict(CreateSchema, value, 'create_agent_tool');
-      const response: any = await getActiveClient().createAgentTool(v.agentId, v.tool);
+      const response: any = maskAgentAndToolSecrets(await getActiveClient().createAgentTool(v.agentId, v.tool));
       const created: any = withMaskedNote(response, masked);
       if (v.attachToStartNode === false) return created;
       const toolId = created?.data?.id || created?.id;
@@ -382,7 +374,7 @@ export const agentToolsModule: ToolModule = {
         }
         tool = { ...v.tool, httpRequest: mergePatch(current.httpRequest, v.tool.httpRequest) };
       }
-      return withMaskedNote(await getActiveClient().updateAgentTool(v.toolId, tool, v.agentId), masked);
+      return withMaskedNote(maskAgentAndToolSecrets(await getActiveClient().updateAgentTool(v.toolId, tool, v.agentId)), masked);
     }),
     delete_agent_tool: wrapHandler('delete_agent_tool', async (args) => {
       const v = DeleteSchema.parse(args);

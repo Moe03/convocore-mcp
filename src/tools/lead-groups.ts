@@ -98,13 +98,7 @@ const tools: Tool[] = [
   {
     name: 'lead_groups_write',
     description:
-      'Create, fill, rename or delete a lead group. Group names are stored lowercase. Actions: ' +
-      'create (groupName + leads: new lead objects, e.g. [{ userName, userPhone, userEmail }] — a group exists only while it has leads), ' +
-      'assign_leads (groupName + leadIds: move EXISTING leads into the group; groupName "all" removes them from any group), ' +
-      'remove_leads (groupName + leadIds: take leads out of THIS group; the leads are kept), ' +
-      'add_contacts (groupName + contacts [{ userPhone, userName?, userEmail? }] and/or rawText with one phone per line or "name, phone, email" rows: a contact that is already a lead of this agent, same phone or email, is moved into the group instead of duplicated; the rest are created), ' +
-      'rename (groupName + newGroupName: moves every lead to the new name), ' +
-      'delete (groupName: by default the leads are kept and just ungrouped; deleteLeads=true with confirm=true permanently deletes every lead in the group).',
+      'Create, fill, rename or delete a lead group. Names are stored lowercase. Actions: create (groupName + leads; a group exists only while it has leads), assign_leads (groupName + leadIds: move existing leads into it; "all" removes them from any group), remove_leads (groupName + leadIds: take leads out, the leads are kept), add_contacts (groupName + contacts and/or rawText with one phone per line or "name, phone, email" rows; a contact already a lead is moved, not duplicated), rename (groupName + newGroupName), delete (groupName: leads are kept and ungrouped; deleteLeads=true with confirm=true permanently deletes every lead in the group).',
     annotations: WRITE_ANNOTATIONS,
     inputSchema: {
       type: 'object',

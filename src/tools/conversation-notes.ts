@@ -31,7 +31,7 @@ const idProps = {
 const authorNameProp = {
   type: 'string',
   description:
-    'Label for who is acting, e.g. "Claude via MCP". Only used because API-key calls have no signed-in person; it is shown on the note and in the audit log.',
+    'Name shown on the note and in the audit log, e.g. "Claude via MCP".',
 };
 
 const tools: Tool[] = [
@@ -39,7 +39,7 @@ const tools: Tool[] = [
     name: 'conversation_tags',
     description:
       'Add and/or remove tags on one conversation in a single call (case-insensitive; a tag in both lists is removed). Returns the tags after the change plus what was added and removed. Use this for tags: update_conversation can only append tags and never removes one. To change many chats, call it once per conversation.',
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: 'object',
       properties: {
@@ -61,7 +61,7 @@ const tools: Tool[] = [
     name: 'add_conversation_note',
     description:
       'Add a note to a conversation\'s notes timeline (visible to the workspace team and clients in the dashboard). Recorded in the workspace Logs with who, IP and time. Max 5000 characters. Prefer this over update_conversation, which cannot change notes.',
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: 'object',
       properties: {
@@ -76,7 +76,7 @@ const tools: Tool[] = [
     name: 'update_conversation_note',
     description:
       'Replace the text of one existing note. The previous text is kept in the workspace Logs with who edited it, from which IP and when.',
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: 'object',
       properties: {

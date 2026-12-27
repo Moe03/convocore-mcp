@@ -37,7 +37,7 @@ const tools: Tool[] = [
   {
     name: 'get_agent_channels',
     description:
-      'Check which channels are connected to an agent: WhatsApp numbers and Facebook pages (Messenger, plus Instagram when an Instagram account is linked to the page). Use it to answer "is my WhatsApp / Instagram connected?" and to confirm a connection after the user finished a connect link. Credentials are never returned. For WhatsApp reply rules use get_whatsapp_ai_rules.',
+      "Check which channels are connected to an agent: WhatsApp numbers and Facebook pages (Messenger, plus Instagram when linked to the page). Credentials are never returned.",
     annotations: READ_ANNOTATIONS,
     inputSchema: {
       type: 'object',
@@ -48,11 +48,8 @@ const tools: Tool[] = [
   {
     name: 'create_channel_connect_link',
     description:
-      'Create a private link the USER opens to connect WhatsApp, Messenger or Instagram to an agent. Connecting needs the user to log in with Meta in their own browser, so you cannot do it for them: create the link, show the returned url to the user as a clickable link, and tell them to come back and say when they are done. The page needs no Convocore login and expires (default 30 minutes). ' +
-      'When the user says they finished, call get_agent_channels to confirm the channel is really connected before saying it works. ' +
-      'messenger and instagram use the same page: the user picks a Facebook page; Instagram is connected when an Instagram account is linked to that page. ' +
-      'whatsappConnectionMode: metaCloudApi (default, a number used only by the AI) or metaCoexistence (a number already used in the WhatsApp Business app, shared with the AI).',
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      "Create a private link the user opens to connect WhatsApp, Messenger or Instagram to an agent. Connecting needs their own Meta login in a browser. The page needs no Convocore login and expires (default 30 minutes); get_agent_channels shows whether the channel is connected afterwards. messenger and instagram use the same page: the user picks a Facebook page, and Instagram connects when an account is linked to it. whatsappConnectionMode: metaCloudApi (default, a number used only by the AI) or metaCoexistence (a number already used in the WhatsApp Business app).",
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: 'object',
       properties: {

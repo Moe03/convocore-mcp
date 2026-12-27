@@ -16,7 +16,8 @@ import {
   READ_ANNOTATIONS,
   WRITE_ANNOTATIONS,
 } from './helpers.js';
-import { CAUTION, CONFIRM_PROPERTY, requireConfirm } from './caution.js';
+import { maskAgentAndToolSecrets } from '../secret-mask.js';
+import { cautionFor, CONFIRM_PROPERTY, requireConfirm } from './caution.js';
 
 export type RpcAction = {
   procedure: string;
@@ -38,6 +39,10 @@ export type RpcToolSpec = {
   description: string;
   /** Deletes data or costs money: the standard caution line is appended to the description. */
   caution?: boolean;
+  /** Returns whole agents or tools: secrets in the answer are masked. */
+  maskSecrets?: boolean;
+  /** Changes no data but spends credits, so it is not read-only. */
+  spendsCredits?: boolean;
   actions: Record<string, RpcAction>;
   /** JSON-schema properties besides action and mode. */
   properties: Record<string, unknown>;
@@ -53,8 +58,8 @@ export function buildRpcTool(spec: RpcToolSpec): { tool: Tool; handler: ToolHand
   const actionLines = actionNames
     .map((name) => {
       const action = spec.actions[name];
-      const needs = action.required?.length ? ` Needs: ${action.required.join(', ')}.` : '';
-      return `${name} — ${action.summary}${needs}`;
+      const needs = action.required?.length ? ` (needs ${action.required.join(', ')})` : '';
+      return `${name}: ${action.summary}${needs}`;
     })
     .join(' | ');
 
@@ -67,8 +72,8 @@ export function buildRpcTool(spec: RpcToolSpec): { tool: Tool; handler: ToolHand
 
   const tool: Tool = {
     name: spec.name,
-    description: `${spec.description} Actions: ${actionLines}${spec.caution ? ` ${CAUTION}` : ''}`,
-    annotations: spec.kind === 'read' ? READ_ANNOTATIONS : WRITE_ANNOTATIONS,
+    description: `${spec.description} Actions: ${actionLines}${spec.caution ? `. ${cautionFor(spec.name)}` : ''}`,
+    annotations: spec.kind === 'read' && !spec.spendsCredits ? READ_ANNOTATIONS : WRITE_ANNOTATIONS,
     inputSchema: {
       type: 'object',
       properties: {
@@ -113,7 +118,8 @@ export function buildRpcTool(spec: RpcToolSpec): { tool: Tool; handler: ToolHand
     if (definition.confirm) requireConfirm(action, (args as Record<string, unknown>).confirm);
     const client = getActiveClient();
     const input = definition.input ? await definition.input(args, client) : Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'confirm'));
-    return applyLightMode(mode, await client.rpc(definition.procedure, input));
+    const result = await client.rpc(definition.procedure, input);
+    return applyLightMode(mode, spec.maskSecrets ? maskAgentAndToolSecrets(result) : result);
   });
 
   return { tool, handler };

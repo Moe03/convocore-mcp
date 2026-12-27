@@ -6,7 +6,7 @@
 export type ListMode = 'compact' | 'full';
 
 export const ListModeSchemaDescribe =
-  'compact (default): short summary fields only — token-cheap. full: complete API objects (heavy). Prefer get_* for one item.';
+  "compact (default): short fields. full: complete objects (heavy).";
 
 function asRecord(v: unknown): Record<string, unknown> | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
