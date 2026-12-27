@@ -75,7 +75,7 @@ const tools: Tool[] = [
   {
     name: 'disconnect_meta_page',
     description:
-      'Disconnect a Facebook page from an agent: the agent stops answering Messenger and Instagram for that page. pageId comes from get_agent_channels. Confirm with the user first. To connect a page use create_channel_connect_link.',
+      'Disconnect a Facebook page from an agent: the agent stops answering Messenger and Instagram for that page. pageId comes from get_agent_channels. To connect a page use create_channel_connect_link.',
     annotations: WRITE_ANNOTATIONS,
     inputSchema: {
       type: 'object',

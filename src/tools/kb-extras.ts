@@ -158,7 +158,7 @@ const tools: Tool[] = [
   {
     name: 'create_kb_image',
     description:
-      'Upload images into the agent KB (optional autoCaption). Backup after you already looked at the photos and labeled the photos in the system prompt — not a substitute for looking at them.',
+      'Upload images into the agent KB (optional autoCaption).',
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,

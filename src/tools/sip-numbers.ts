@@ -66,7 +66,7 @@ const tools: Tool[] = [
   {
     name: 'sip_numbers_write',
     description:
-      "Manage the phone numbers on the workspace SIP trunks. action=add: add phoneNumber (E.164) to trunkId, on agentId when given; a number already connected to Convocore is refused. action=assign: put phoneId on agentId; if it is on another agent it MOVES, with its inbound and outbound calls. action=detach: take it off its agent; it stays on the trunk and no agent answers it. action=remove: delete it from Convocore and the SIP server (inbound calls stop reaching Convocore; confirm with the user first).",
+      "Manage the phone numbers on the workspace SIP trunks. action=add: add phoneNumber (E.164) to trunkId, on agentId when given; a number already connected to Convocore is refused. action=assign: put phoneId on agentId; if it is on another agent it MOVES, with its inbound and outbound calls. action=detach: take it off its agent; it stays on the trunk and no agent answers it. action=remove: delete it from Convocore and the SIP server (inbound calls stop reaching Convocore).",
     annotations: WRITE_ANNOTATIONS,
     inputSchema: {
       type: 'object',
