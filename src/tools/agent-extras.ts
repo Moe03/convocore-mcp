@@ -8,7 +8,6 @@ import {
   LightModeProperty,
   applyLightMode,
   requireFor,
-  CREATE_ANNOTATIONS,
   READ_ANNOTATIONS,
   WRITE_ANNOTATIONS,
 } from './helpers.js';
@@ -106,8 +105,8 @@ const tools: Tool[] = [
   {
     name: 'generate_conversation_summaries',
     description:
-      'Generate one-paragraph AI summaries for up to 25 conversations, in each conversation language. Simple form: agentId + convoIds (transcripts are loaded for you). Advanced: items [{ convoId, transcript }] with your own text. Returns the summaries only — it does not store them (use update_conversation to save one).',
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      'Generate one-paragraph AI summaries for up to 25 conversations, in each conversation language. Simple form: agentId + convoIds (transcripts are loaded for you). Advanced: items [{ convoId, transcript }] with your own text. Spends credits. Returns the summaries only; it does not store them (use update_conversation to save one).',
+    annotations: WRITE_ANNOTATIONS,
     inputSchema: {
       type: 'object',
       properties: {
@@ -129,7 +128,7 @@ const tools: Tool[] = [
     name: 'agent_gallery_templates',
     description:
       'The ready-made agent templates shown in the dashboard gallery. Actions: list (available templates with their templateId), create (templateId, optional title / description: creates a new agent from that template as-is). To build a custom agent for a specific business use create_agent_from_template instead.',
-    annotations: CREATE_ANNOTATIONS,
+    annotations: WRITE_ANNOTATIONS,
     inputSchema: {
       type: 'object',
       properties: {
@@ -146,7 +145,7 @@ const tools: Tool[] = [
     name: 'notification_email',
     description:
       'Manage an email address subscription to Convocore notification emails. The address owner must confirm with a 6-digit code. Actions: request_code (email: sends the code), verify_code (email + code: returns a token), set_subscription (token + subscribed true/false), unsubscribe (token). You cannot read the code yourself — ask the user for it.',
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: 'object',
       properties: {

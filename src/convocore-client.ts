@@ -3,6 +3,7 @@
  * Handles all API interactions with Convocore
  */
 
+import { lastBotText } from './interact-result.js';
 import WebSocket from 'ws';
 import {
   ConvocoreConfig,
@@ -217,7 +218,9 @@ function summarizeUiEngineSnapshot(snapshot: any | null): UiEngineMessageSummary
  * context, so tool outputs mask every string field whose name says token / secret / api key / password, at any depth.
  * Applied at the tool boundary only — internal merges keep working with the real document.
  */
-const SECRET_FIELD_NAME = /(token|secret|api_?key|password|private_?key)$/i;
+const SECRET_FIELD_NAME = /(token|secret|api_?key|password|private_?key|crawlerWebhookUrl)$/i;
+/** "{{var:ID}}" points at a stored variable, it is not a secret itself. */
+const VARIABLE_REFERENCE = /^\s*(?:bearer\s+)?\{\{[^}]+\}\}\s*$/i;
 const NOT_SECRET_FIELD = /^(maxTokensUsage|tokensUsage|allTimeTriggers|maxTokens|vg_maxTokens|max_tokens)$/;
 
 /** Keep a 3-character prefix (to tell keys apart) only when the value is long enough that it reveals nothing. */
@@ -231,7 +234,7 @@ export function maskSecretFields<T>(value: T, depth = 0): T {
   const out: Record<string, unknown> = {};
   for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
     out[key] =
-      typeof v === 'string' && v.length > 0 && SECRET_FIELD_NAME.test(key) && !NOT_SECRET_FIELD.test(key)
+      typeof v === 'string' && v.length > 0 && !VARIABLE_REFERENCE.test(v) && SECRET_FIELD_NAME.test(key) && !NOT_SECRET_FIELD.test(key)
         ? maskedValue(v)
         : maskSecretFields(v, depth + 1);
   }
@@ -1572,7 +1575,8 @@ export class ConvocoreClient {
         settled = true;
         clearTimeout(timer);
         resolve({
-          assistantText: assistantTextParts.join(''),
+          // The reply is not always streamed as chunks; the final turns always hold it.
+          assistantText: assistantTextParts.join('') || lastBotText(turns),
           uiEngineEnabled,
           uiEngineSnapshot,
           uiEngineSummary: summarizeUiEngineSnapshot(uiEngineSnapshot),
@@ -1647,9 +1651,11 @@ export class ConvocoreClient {
             break;
           }
           case 'metadata': {
-            if (msg.metadata) metadata = msg.metadata;
-            if (Array.isArray(msg.metadata?.turns)) {
-              turns = msg.metadata!.turns!;
+            if (msg.metadata) {
+              // The turns are returned once, as `turns`.
+              const { turns: finalTurns, ...rest } = msg.metadata;
+              metadata = rest as InteractChunkMessage['metadata'];
+              if (Array.isArray(finalTurns)) turns = finalTurns;
             }
             break;
           }

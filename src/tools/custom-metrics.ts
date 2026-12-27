@@ -58,7 +58,7 @@ const tools: Tool[] = [
   {
     name: 'custom_metrics_read',
     description:
-      'Read the custom analytics metrics of an agent (values the AI extracts from each conversation or call, e.g. customer_satisfaction, booked_meeting). Actions: list, get (metricId), data (aggregated values for one metricKey in a time range: averages/sums for numbers, counts for boolean/enum/string), all_data (same for every metric). Time range defaults to the last 30 days; startTs/endTs are unix seconds. includeTimeSeries adds per-day points.',
+      "Read the custom analytics metrics of an agent (values the AI extracts from each conversation or call). Actions: list, get (metricId), data (aggregates for one metricKey), all_data (every metric). Range defaults to the last 30 days; startTs/endTs are unix seconds. includeTimeSeries adds per-day points.",
     annotations: READ_ANNOTATIONS,
     inputSchema: {
       type: 'object',

@@ -318,6 +318,4 @@ export const VOICE_PROVIDERS = [
   { slug: 'ultravox', name: 'Ultravox', workspaceSecretKey: 'ULTRAVOX_API_KEY', requiresWorkspaceApiKey: false },
   { slug: 'grok-live', name: 'Grok Live', workspaceSecretKey: 'XAI_API_KEY', requiresWorkspaceApiKey: false },
   { slug: 'minimax', name: 'MiniMax', workspaceSecretKey: 'MINIMAX_API_KEY', requiresWorkspaceApiKey: false },
-  { slug: 'playht', name: 'PlayHT', workspaceSecretKey: 'PLAYHT_API_KEY', requiresWorkspaceApiKey: false },
-  { slug: 'azure', name: 'Azure Speech', workspaceSecretKey: 'AZURE_SPEECH_API_KEY', requiresWorkspaceApiKey: false },
 ] as const;

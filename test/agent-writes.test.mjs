@@ -183,7 +183,7 @@ describe('create_agent', () => {
 });
 
 describe('export and import', () => {
-  it('masks agent tokens in the export but keeps variables', async () => {
+  it('masks agent tokens in the export but keeps ordinary variables', async () => {
     const res = await call('export_agent', { agentId: 'a1' });
     assert.ok(!res.text.includes('EAAFBn6b'));
     assert.match(res.text, /"defaultValue":"k"/);

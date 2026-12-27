@@ -16,12 +16,12 @@ const NUMBER_REF = {
     .string()
     .min(1)
     .optional()
-    .describe('Twilio SID of the number (PN...): the "sid" field from get_agent_phone. Required unless agentId is given.'),
+    .describe('Twilio SID (PN...): "sid" in get_agent_phone. Required unless agentId is given.'),
   agentId: z
     .string()
     .min(1)
     .optional()
-    .describe('Agent the number is assigned to, used to look up its SID when phoneNumberSid is not given.'),
+    .describe("Agent of the number; used when phoneNumberSid is not given."),
 };
 
 const CheckSchema = z.object(NUMBER_REF);

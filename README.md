@@ -673,12 +673,12 @@ MIT License — see the `LICENSE` file.
 
 ## Links
 
-- [Convocore API / product docs](https://convocore.ai/docs)
+- [Convocore API / product docs](https://docs.convocore.app)
 - [Model Context Protocol](https://modelcontextprotocol.io)
 - [npm — convocore-mcp](https://www.npmjs.com/package/convocore-mcp)
 - [Docker Hub — moe003/convocore-mcp](https://hub.docker.com/r/moe003/convocore-mcp)
-- [Issues](https://github.com/moe003/convocore-mcp/issues)
-- [Convocore support](https://convocore.ai/support)
+- [Issues](https://github.com/Moe03/convocore-mcp/issues)
+- [Convocore support](mailto:support@convocore.app)
 
 ---
 

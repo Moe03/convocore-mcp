@@ -116,14 +116,10 @@ const tools: Tool[] = [
   {
     name: 'create_agent_variable',
     description:
-      'Add a variable to a Convocore agent. Typical fields: key, type, defaultValue, description, in (body|query|header|path), required, isEnv, isSecret, isGlobal. ' +
-      'AI inputs: the model fills them; list their ids in a tool variablesIds. An optional input that is not filled sends its defaultValue. ' +
-      'Environment variables (isEnv: true) hold fixed config/secrets: the value is stored in defaultValue and is referenced in a tool request as {{var:VARIABLE_ID}} — do not add them to variablesIds. ' +
-      'Set isSecret: true on any API key, token or password: a secret value is sent to tools but never shown to the agent\'s AI model (prompts, captured info, tool results). A variable sent in a tool request header is secret automatically; isSecret: false opts out. ' +
-      'To keep a secret out of this chat, create it with a placeholder defaultValue and have the owner enter the real value in the dashboard: open the tool editor, type { in a request field (or use Variables), open the variable, keep ENV on and fill "Value". Responses mask env values.',
+      "Add a variable to a Convocore agent: key, type, defaultValue, description, in (body|query|header|path), required, isEnv, isSecret, isGlobal. AI inputs are filled by the model and listed in a tool's variablesIds; an unfilled optional input sends its defaultValue. Environment variables (isEnv: true) hold fixed config or secrets in defaultValue, are referenced as {{var:VARIABLE_ID}} and do not belong in variablesIds. Set isSecret: true on API keys, tokens and passwords: the value goes to tools but is never shown to the agent's AI model. A variable sent in a request header is secret unless isSecret: false. To keep a secret out of this chat, save a placeholder and have the owner enter the real value in the dashboard tool editor (Variables). Responses mask env values.",
     annotations: {
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: true,
     },

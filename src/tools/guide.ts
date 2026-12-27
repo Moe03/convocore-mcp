@@ -384,13 +384,13 @@ export function createGuideModule(options: GuideOptions = {}): ToolModule {
     ([, t]) => (fileTools || !t.needsFileTools) && (!client || t.client)
   );
   const names = topics.map(([name]) => name) as [GuideTopic, ...GuideTopic[]];
-  const topicHelp = `Which playbook to load. ${topics.map(([name, t]) => `${name}: ${t.description}`).join(' ')}`;
+  const topicHelp = 'Which guide to load.';
   const schema = z.object({ topic: z.enum(names).describe(topicHelp) });
 
   const tool: Tool = {
     name: 'get_guide',
     description:
-      'Workflow playbooks for this server (steps, tool order, limits, pitfalls). Call it before any multi-step task, e.g. building an agent for a website, editing prompts, knowledge base, embedding, channels or campaigns. Read-only; does not call the API.',
+      "Workflow guides for this server: steps, limits and pitfalls for multi-step work such as building an agent for a website, editing prompts, knowledge base, embedding, channels or campaigns. Read-only; does not call the API.",
     annotations: { ...READ_ANNOTATIONS },
     inputSchema: {
       type: 'object',

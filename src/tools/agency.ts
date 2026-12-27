@@ -23,7 +23,7 @@ const tools: Tool[] = [
   {
     name: 'agency_read',
     description:
-      'Get the current agency account for this workspace secret (raw document). For branding (logo, colours, fonts, language, login page) use agency_branding get — it is typed and never returns secrets. Distinct from orgs_read (child organizations) and clients_read (end-user client accounts).',
+      "Get the agency account of this workspace. Branding is in agency_branding get. Child organizations are in orgs_read, client accounts in clients_read.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -35,7 +35,7 @@ const tools: Tool[] = [
   {
     name: 'agency_write',
     description:
-      'Create (upsert with a name) or delete the agency account. To brand it (logo, colour, fonts, language, login page, assets) use agency_branding instead — it validates fields. Domain claims, verification flags, secrets and provider keys cannot be changed here (domains are verified on the dashboard). For org/client CRUD use orgs_write / clients_write.',
+      "Create (upsert with a name) or delete the agency account. Branding is in agency_branding. Domains, verification flags, secrets and provider keys cannot be changed here.",
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,

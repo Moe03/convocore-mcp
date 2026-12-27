@@ -170,9 +170,7 @@ const tools: Tool[] = [
   {
     name: 'leads_read',
     description:
-      'Read CRM leads for an agent. Actions: list, get, export, export_filtered. ' +
-      'For action=list, default mode=compact (id/name/email/phone/ts — no metaData blobs). Use mode=full only when you need complete lead objects; prefer action=get for one lead. ' +
-      'Does not create/update — use leads_write. Not for client accounts (clients_read).',
+      "Read CRM leads of an agent. Actions: list, get, export, export_filtered. Client accounts are in clients_read.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,

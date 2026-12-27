@@ -65,9 +65,7 @@ const tools: Tool[] = [
   {
     name: 'clients_read',
     description:
-      'Read Convocore client accounts (end-user workspaces under an agency/org). Actions: list, get, check_email. ' +
-      'For action=list, default mode=compact (id/name/email/orgId). Use mode=full only when you need complete client objects; prefer action=get for one client. ' +
-      'Not for organizations (use orgs_read) or CRM leads (use leads_read).',
+      "Read client accounts (end users of an agency or org). Actions: list, get, check_email. Organizations are in orgs_read, CRM leads in leads_read.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -95,7 +93,7 @@ const tools: Tool[] = [
   {
     name: 'clients_write',
     description:
-      'Create/update/delete whitelabel client accounts (people who log into the client portal). Actions: create, update, delete. clientData fields are listed and described in the schema: login (email, dashboardPassword), which agents they see (widgetIDs), portal tabs (canAccess), channels / integrations they may use, org membership, permissions and notifications. For reads use clients_read.',
+      "Create, update or delete whitelabel client accounts (people who log into the client portal): login, visible agents (widgetIDs), portal tabs (canAccess), channels, org membership, permissions and notifications.",
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,

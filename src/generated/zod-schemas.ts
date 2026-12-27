@@ -166,7 +166,7 @@ export const ZOD_SCHEMAS = {
    },
    "vg_defaultModel": {
     "type": "string",
-    "description": "LEGACY single-prompt only (enableNodes === false): default LLM for the classic Prompt-tab agent. Nodes agents pick models on nodes / nodesSettings; new agents default to enableNodes=true and should not rely on this. One of 140 values (e.g. moonshotai/Kimi-K2-Instruct, moonshotai/Kimi-K3, moonshotai/Kimi-K2.6). Valid values: get_pricing_info section=models (chat models) / list_voice_models (voice) — or read the current value with get_agent."
+    "description": "LEGACY single-prompt only (enableNodes === false): default LLM for the classic Prompt-tab agent. Nodes agents pick models on nodes / nodesSettings; new agents default to enableNodes=true and should not rely on this. One of 140 values (e.g. moonshotai/Kimi-K2-Instruct, moonshotai/Kimi-K3, moonshotai/Kimi-K2.6). Voice models: list_voice_models. Current value: get_agent."
    },
    "vg_maxTokens": {
     "type": "number",
@@ -200,7 +200,7 @@ export const ZOD_SCHEMAS = {
     "properties": {
      "model": {
       "type": "string",
-      "description": "The model to use for fallback. One of 140 values (e.g. moonshotai/Kimi-K2-Instruct, moonshotai/Kimi-K3, moonshotai/Kimi-K2.6). Valid values: get_pricing_info section=models (chat models) / list_voice_models (voice) — or read the current value with get_agent."
+      "description": "The model to use for fallback. One of 140 values (e.g. moonshotai/Kimi-K2-Instruct, moonshotai/Kimi-K3, moonshotai/Kimi-K2.6). Voice models: list_voice_models. Current value: get_agent."
      },
      "creditThreshold": {
       "type": "number",

@@ -16,14 +16,14 @@ listing is auto-scanned and published as a **Community** connector; escalations 
 - [x] Strict redirects: an unknown `client_id` may only use known AI-app and loopback callbacks
       (`isRedirectAllowed` in `src/hosted-oauth.ts`).
 - [ ] Test every tool from Claude as a custom connector (step 8 asks you to confirm this).
-- [ ] Reviewer test account (test-claude-reviewer@convocore.app) populated with synthetic data (step 8).
+- [ ] Reviewer test account populated with synthetic data (step 8).
 - [ ] Square icon (see step 3).
 
 ## 1. Connection
 
 | Field | Value |
 |---|---|
-| Server URL | `https://mcp.convocore.ai/mcp` |
+| Server URL | `https://mcp.convocore.app/mcp` |
 | Users connect to different URLs | **No.** Do not pick "Multiple URLs" / "URL pattern" for the `/t/<secret>/mcp` dashboard links: those options can only publish once the listing is Verified. Directory users use the one URL; dashboard install links keep working outside the directory. |
 
 Transport is Streamable HTTP; OAuth discovery is at `/.well-known/oauth-authorization-server` and
@@ -32,7 +32,8 @@ Transport is Streamable HTTP; OAuth discovery is at `/.well-known/oauth-authoriz
 ## 2. Tools
 
 Synced from the server. The hosted catalog hides the local-machine tools (`run_command`, `read_*`, `inspect_file`,
-`import_file_to_kb`), so the portal sees ~137 tools. Read-only vs write grouping comes from the annotations.
+`import_file_to_kb`), so the portal sees 155 tools. The list must stay under 250 KB together with the listing text
+(`test/listing-size.test.mjs`); `src/listing-schema.ts` collapses large nested parameters. Read-only vs write grouping comes from the annotations.
 
 Tools that both read and change data depending on their `action` argument. All are annotated
 `destructiveHint: true` because at least one action deletes, overwrites or has a real-world effect; mention this
@@ -46,7 +47,8 @@ if a reviewer asks why a tool with a read action is listed as write:
 | `code_tools` | `validate` | `run`, `save` |
 | `sms_numbers_write` | none (`test_send` sends a real SMS) | `remove`, `release_rental` |
 
-`agent_gallery_templates` (`list` / `create`) was changed to non-destructive: creating an agent removes nothing.
+Every tool that is not a pure read has `destructiveHint: true`, as the review criteria ask for tools that modify data
+or spend credits.
 A later clean-up could split these into `*_read` / `*_write` pairs like the rest of the catalog.
 
 ## 3. Listing
@@ -80,10 +82,10 @@ communication, developer tools (whichever of these the portal offers).
 
 | Field | Value |
 |---|---|
-| Documentation URL | https://convocore.ai/blog/convocore-mcp-setup-guide |
-| Privacy policy URL | https://convocore.ai/legal/privacy-policy (`/privacy` is a 404; this is the live page) |
-| Terms (if asked) | https://convocore.ai/legal/tos |
-| Support contact | support@convocore.ai |
+| Documentation URL | https://convocore.app/blog/convocore-mcp-setup-guide |
+| Privacy policy URL | https://convocore.app/legal/privacy-policy (`/privacy` is a 404; this is the live page) |
+| Terms (if asked) | https://convocore.app/legal/tos |
+| Support contact | support@convocore.app |
 | Icon | **TODO:** square PNG of the current Convocore mark (≥512 px, transparent or solid background). `custom-vf-nextjs/public/sq_logo.png` is the old "glow" mark; don't use it. |
 | URL slug | `convocore` (**permanent once published**) |
 
@@ -111,7 +113,7 @@ Meta pages, email domains) are connected in the Convocore dashboard; the connect
 |---|---|
 | Company name | VECTOR WIZARDS LLC (Convocore) |
 | Address (if asked) | 131 Continental Dr Suite 305, Newark DE 19713 |
-| Website | https://convocore.ai |
+| Website | https://convocore.app |
 | Primary contact | **TODO:** name + email for review updates |
 
 ## 6. Authentication
@@ -137,28 +139,24 @@ results (`src/telemetry.ts`), and is sent to the caller's own Convocore region.
 
 ## 8. Test & launch
 
-Paste into the portal (only reviewers see this):
+Anthropic's rule: "Don't put credentials in the portal. If your listing goes to Verified review, a reviewer asks for
+test access by email." So the portal gets no account name and no login code, and neither does this public repository.
+If a reviewer asks, send them the test access by email.
+
+Text for the notes box:
 
 ```
-Account: test-claude-reviewer@convocore.app (White Label Elite plan, credits preloaded)
+Test access is available on request: reply to the primary contact and we send it by email.
 
-1. In Claude: Settings → Connectors → Add custom connector → https://mcp.convocore.ai/mcp
+1. In Claude: Customize > Connectors > Add custom connector > https://mcp.convocore.app/mcp
    (or connect from the directory listing). Leave OAuth Client ID / Secret empty.
-2. Claude opens the Convocore sign-in page. Enter test-claude-reviewer@convocore.app and click Continue.
-3. When asked for the email code, enter 017766 (fixed code for this review account; no inbox needed).
-4. On "Allow Claude to use Convocore?", pick the review workspace and click
-   Allow. You are returned to Claude.
-5. Try:
+2. Sign in on the Convocore page, pick the workspace and click Allow. You are returned to Claude.
+3. Try:
    - "List my Convocore agents"
    - "Show the last 5 conversations of <agent>"
-   - "Add https://example.com/faq to <agent>'s knowledge base"
    - "Chat with <agent>: what are your opening hours?"
    - "Show this month's usage and credits"
 ```
-
-The fixed code only works for that one email (`isReviewerLoginCode` in
-`custom-vf-nextjs/src/app/api/utils/adminBypassAuth.ts`, PR vectorwizards-hq/Convocore#2402). Remove it once
-reviewers no longer need the account.
 
 **TODO before submitting:** populate the account with synthetic data: 2–3 agents with prompts and KB docs,
 conversations, leads and a lead group, a custom metric. Replace `<agent>` above with a real agent name.
@@ -176,7 +174,7 @@ Confirm "I've run every tool" only after running them as a custom connector in C
 | AI media generation | No image/video generation. Voice tools only list TTS voices and preview URLs. |
 | Prompt injection | Tool results contain customer-written text (conversations, leads, scraped pages). Tool descriptions do not instruct Claude to act on content from results. |
 | Conversation data collection | The server does not collect or store Claude conversations; telemetry excludes arguments and results. |
-| Public documentation | https://convocore.ai/blog/convocore-mcp-setup-guide and https://github.com/Moe03/convocore-mcp |
+| Public documentation | https://convocore.app/blog/convocore-mcp-setup-guide and https://github.com/Moe03/convocore-mcp |
 
 ## 10. Review and submit
 

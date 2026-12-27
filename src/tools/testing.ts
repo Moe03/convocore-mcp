@@ -2,6 +2,7 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { getActiveClient } from '../request-context.js';
 import { type ToolModule, wrapHandler } from './helpers.js';
+import { interactFailure } from '../interact-result.js';
 import { cautioned } from './caution.js';
 
 const TestAgentToolSchema = z.object({
@@ -57,7 +58,7 @@ const tools: Tool[] = [
   {
     name: 'test_agent_tool',
     description:
-      'Check one HTTP/API action configured on a Convocore agent. mode=validate checks the action\'s setup; mode=generate-and-test has the agent fill in sample inputs and then calls the action\'s URL once, so the remote API may record that request.',
+      'Check one HTTP/API action configured on a Convocore agent. Both modes call the action\'s URL for real, so the remote API may record or act on the request; generate-and-test also has the agent fill in sample inputs. Spends credits like a chat turn.',
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -85,7 +86,7 @@ const tools: Tool[] = [
   {
     name: 'test_agent_tool_request',
     description:
-      'Fire a real HTTP request for a saved tool, bypassing the LLM. Tools with a custom HTTP request (httpRequest.enabled) are replayed exactly as the live runtime sends them: saved bodyTemplate, fixed values, headers, query and environment variables, with fieldOverrides used as the AI-input values (keyed by variable key). Environment variable values and auth headers are masked in the returned request preview. Legacy serverUrl tools are assembled from fields[]. Side effects on the remote API are possible — use carefully.',
+      "Send a real HTTP request for a saved agent tool, without the AI model. A custom HTTP request is replayed as the live agent sends it (body template, headers, query, environment variables), with fieldOverrides as the input values by variable key; other tools are built from fields[]. Environment values and auth headers are masked in the preview. The remote API may record or act on the request.",
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -109,7 +110,7 @@ const tools: Tool[] = [
       'Start Convocore automated agent test suite (POST /auto-test/run). Modes include tools-only, with-tools, kb-only, full. Returns testId/status/score. Prefer this for broader regression; use test_agent_tool for a single tool.',
     annotations: {
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: true,
     },
@@ -170,6 +171,8 @@ export const testingModule: ToolModule = {
         },
         { timeoutMs: v.timeoutMs ?? 120_000 }
       );
+      const failure = interactFailure(result, v.message);
+      if (failure) throw new Error(failure);
       return {
         success: true,
         mode: v.mode,

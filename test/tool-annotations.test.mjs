@@ -70,9 +70,12 @@ describe('tool annotations (Connectors Directory)', () => {
     for (const name of ['get_agent', 'list_agents', 'list_conversations', 'get_kb_doc']) {
       assert.equal(byName[name].readOnlyHint, true, name);
     }
-    for (const name of ['create_agent', 'create_kb_doc']) {
+    // Directory rule: a tool is read-only, or destructiveHint is true because it changes data or spends credits.
+    for (const { name, annotations } of tools) {
+      assert.equal(annotations.destructiveHint, !annotations.readOnlyHint, name);
+    }
+    for (const name of ['create_agent', 'scrape_url', 'generate_lead_funnel', 'generate_conversation_summaries']) {
       assert.equal(byName[name].readOnlyHint, false, name);
-      assert.equal(byName[name].destructiveHint, false, name);
     }
   });
 

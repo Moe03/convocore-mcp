@@ -247,7 +247,7 @@ export const UI_ENGINE_SPEC = {
         payload: {
           buttons: [
             { name: 'Pricing', request: { type: 'text', payload: { message: 'Tell me about pricing' } } },
-            { name: 'Docs', request: { type: 'open_url', payload: { url: 'https://convocore.ai/docs' } } },
+            { name: 'Docs', request: { type: 'open_url', payload: { url: 'https://docs.convocore.app' } } },
           ],
         },
       },

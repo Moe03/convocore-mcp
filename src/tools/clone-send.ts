@@ -1,4 +1,5 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
+import { maskAgentAndToolSecrets } from '../secret-mask.js';
 import { z } from 'zod';
 import { getActiveClient } from '../request-context.js';
 import { parseStrict } from '../strict-args.js';
@@ -107,7 +108,7 @@ const tools: Tool[] = [
       'Clone an existing Convocore agent with optional overrides and carryOver flags (kb, voiceConfig, uiEngineConfig). Never inherits branding or funnel recipients. Prefer this over manually recreating. Distinct from create_agent_from_template / import_agent.',
     annotations: {
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: false,
       openWorldHint: true,
     },
@@ -183,10 +184,11 @@ export const cloneSendModule: ToolModule = {
   handlers: {
     clone_agent: wrapHandler('clone_agent', async (args) => {
       const v = parseStrict(CloneSchema, args, 'clone_agent');
-      return getActiveClient().cloneAgent(v.agentId, {
+      const cloned = await getActiveClient().cloneAgent(v.agentId, {
         overrides: v.overrides,
         carryOver: v.carryOver,
       });
+      return maskAgentAndToolSecrets(cloned);
     }),
     send_channel_message: wrapHandler('send_channel_message', async (args) => {
       const v = SendSchema.parse(args);

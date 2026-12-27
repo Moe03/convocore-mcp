@@ -23,7 +23,7 @@ import { listPublicTrunks } from './sip-trunks.js';
 const phoneIdProperty = {
   type: 'string',
   description:
-    'The number to act on: its id from sip_numbers_read (action=list), or the number itself in E.164 (e.g. +4723506948).',
+    "Number id from sip_numbers_read, or the number in E.164.",
 } as const;
 
 const ReadSchema = z.object({
@@ -50,7 +50,7 @@ const tools: Tool[] = [
   {
     name: 'sip_numbers_read',
     description:
-      'Read the phone numbers on the workspace SIP trunks (Telnyx, Zadarma, any provider imported under SIP) and which agent each is on. action=list (default): all SIP numbers, optionally only one trunk (trunkId) or one agent (agentId). action=get: one number by phoneId or E.164 number. action=trunks: the SIP trunks (same as sip_trunks_read), whose id or asteriskTrunkId is the trunkId for sip_numbers_write action=add. Twilio voice numbers are in get_agent_phone; SMS numbers in sms_numbers_read.',
+      "Read the phone numbers on the workspace SIP trunks and the agent each is on. action=list (default): all, or one trunk (trunkId) or agent (agentId). action=get: one by phoneId or E.164 number. action=trunks: the SIP trunks (same as sip_trunks_read). Twilio voice numbers are in get_agent_phone; SMS numbers in sms_numbers_read.",
     annotations: READ_ANNOTATIONS,
     inputSchema: {
       type: 'object',
@@ -66,7 +66,7 @@ const tools: Tool[] = [
   {
     name: 'sip_numbers_write',
     description:
-      'Manage the phone numbers on the workspace SIP trunks (the trunks and their logins: sip_trunks_write). action=add: add phoneNumber (E.164) to trunkId, attached to agentId when given (same as SIP > trunk > Add Number in the dashboard); a number already connected to Convocore is refused. action=assign: put the number (phoneId) on agentId; if it is on another agent it MOVES, and inbound calls plus outbound calls from it switch to the new agent. action=detach: take the number off its agent; it stays on the trunk and no agent answers it until assigned again. action=remove: delete the number from Convocore and the SIP server (inbound calls to it stop reaching Convocore; confirm with the user first). Outbound calls from a SIP number go through start_outbound_call with from = the number.',
+      "Manage the phone numbers on the workspace SIP trunks. action=add: add phoneNumber (E.164) to trunkId, on agentId when given; a number already connected to Convocore is refused. action=assign: put phoneId on agentId; if it is on another agent it MOVES, with its inbound and outbound calls. action=detach: take it off its agent; it stays on the trunk and no agent answers it. action=remove: delete it from Convocore and the SIP server (inbound calls stop reaching Convocore; confirm with the user first).",
     annotations: WRITE_ANNOTATIONS,
     inputSchema: {
       type: 'object',

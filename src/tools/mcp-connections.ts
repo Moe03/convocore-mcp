@@ -36,10 +36,8 @@ const tools: Tool[] = [
   {
     name: 'create_mcp_connect_link',
     description:
-      'Connect another MCP server (e.g. https://mcp.notion.com/mcp, https://mcp.linear.app/mcp, https://mcp.atlassian.com/v1/sse) so agents can use its tools. Signing in to that server needs the USER in their own browser, so you cannot do it for them: create the link, show the returned url as a clickable link, and ask them to say when they are done. The page needs no dashboard login, opens on the agency\'s own domain for whitelabel workspaces, and has one Connect button. ' +
-      'Pass agentIds to put the server on those agents automatically once the sign-in finishes (start node; allNodes=true for every node). Pass connectionId to re-sign an existing connection whose sign-in expired. ' +
-      'When the user says they finished, call get_mcp_connection and only say it works when status is "connected".',
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      "Create a link the user opens to connect another MCP server (e.g. https://mcp.notion.com/mcp, https://mcp.linear.app/mcp) so agents can use its tools. Signing in happens in the user's own browser; the page needs no dashboard login. agentIds attaches the server to those agents once sign-in finishes (start node; allNodes=true for every node). connectionId re-signs an existing connection. The connection works when get_mcp_connection returns status \"connected\".",
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: 'object',
       properties: {

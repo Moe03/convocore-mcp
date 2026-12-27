@@ -6,6 +6,10 @@
  */
 
 import { errorHint, withIssueSummary } from './error-message.js';
+import { toListedTool } from './listing-schema.js';
+import { interactFailure } from './interact-result.js';
+import { maskAgentAndToolSecrets, maskExportedTemplate } from './secret-mask.js';
+import { voiceLookup, withoutUnavailableProviders } from './voice-availability.js';
 import { parseStrict, stripMaskedValues, withMaskedNote } from './strict-args.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -315,7 +319,7 @@ const AgentUiEngineFieldsSchema = z.object({
     .union([z.literal(1), z.literal(2), z.literal(3)])
     .optional()
     .describe(
-      'Max images per cardV2/carousel card. 1 = single imageUrl only (no images[] gallery). 2–3 allow images[] up to that count. Omit for platform default (up to 3).'
+      "Images per card: 1 = imageUrl only; 2-3 allow an images[] gallery."
     ),
   vg_uiEngineChannelConfig: UiEngineChannelConfigSchema,
   vg_uiEngineFormNotifyConfig: z
@@ -400,33 +404,33 @@ const AgentUiEngineInputSchemaProperties = {
   vg_enableUIEngine: {
     type: 'boolean',
     description:
-      'MASTER SWITCH for UI Engine. When true the agent can emit structured UI (text, choice/buttons, visual, cardV2, carousel, iFrame, and — if their flags are on — form/input, invoice, calendarBooking). Call get_ui_engine_spec for payloads. Prefer enabling this before toggling individual elements.',
+      "Main switch for structured messages (choice, visual, cardV2, carousel, iFrame, and form / input, invoice, calendarBooking when their flags are on). Payloads: get_ui_engine_spec.",
   },
   vg_enableUIEngineForms: {
     type: 'boolean',
     description:
-      'Allow form + input UI Engine elements (typically web). Set true to let the agent collect structured fields. Also set vg_uiEngineChannelConfig.web.form / .input as needed.',
+      "Allow form and input messages (web). Per channel: vg_uiEngineChannelConfig.web.form / .input.",
   },
   vg_enableUIEngineInvoice: {
     type: 'boolean',
     description:
-      'Allow invoice card UI Engine elements (web). Use with vg_uiEngineInvoiceConfig for click notifications.',
+      "Allow invoice cards (web). Click emails: vg_uiEngineInvoiceConfig.",
   },
   vg_enableUIEngineCalendarBooking: {
     type: 'boolean',
     description:
-      'Allow interactive calendar booking widget (web). Requires Google Calendar connectionIds in vg_uiEngineCalendarConfig.',
+      "Allow the calendar booking widget (web). Needs Google Calendar connectionIds in vg_uiEngineCalendarConfig.",
   },
   vg_maxImagesPerCard: {
     type: 'number',
     enum: [1, 2, 3],
     description:
-      'Max images per cardV2/carousel card: 1 = imageUrl only; 2–3 allow images[] gallery. Omit for platform default.',
+      "Images per card: 1 = imageUrl only; 2-3 allow an images[] gallery.",
   },
   vg_uiEngineChannelConfig: {
     type: 'object',
     description:
-      'Per-channel allowlist of which UI Engine elements the agent may show. Channels: web, whatsapp, instagram, messenger, telegram. Each channel is an object of type→boolean (choice, visual, cardV2, carousel, iFrame, form, input, invoice, calendarBooking, file, VoiceNote, locationRequest, ctaUrl). Missing type = enabled. Example: { "web": { "choice": true, "cardV2": true, "form": true, "invoice": false }, "whatsapp": { "choice": true, "cardV2": true, "form": false } }. Forms/invoice/calendar still need their global vg_enableUIEngine* flags.',
+      'Which message types the agent may show per channel (type: boolean; missing = enabled). Types: choice, visual, cardV2, carousel, iFrame, form, input, invoice, calendarBooking, file, VoiceNote, locationRequest, ctaUrl. Example: { "whatsapp": { "form": false } }. Forms, invoices and calendar also need their vg_enableUIEngine* flag.',
     properties: {
       web: { type: 'object', additionalProperties: { type: 'boolean' } },
       whatsapp: { type: 'object', additionalProperties: { type: 'boolean' } },
@@ -489,9 +493,7 @@ const FunnelAndLeadsInputSchemaProperties = {
   funnelConfig: {
     type: 'object',
     description:
-      'AI Funnel & Lead Scoring (built-in). Use this instead of a custom HTTP “notify sales team” webhook. ' +
-      'enabled + steps (id/name/description/condition/points/category) + notificationRules (type score_threshold|steps_completed|data_collected, recipients emails, cooldownStrategy). ' +
-      'Runtime scores the conversation and emails recipients when a rule fires.',
+      'Built-in lead funnel and scoring: steps award points, and notificationRules (score_threshold | steps_completed | data_collected) email the recipients. Replaces a custom "notify sales" webhook.',
     properties: {
       enabled: { type: 'boolean' },
       maxScore: { type: 'number' },
@@ -650,7 +652,7 @@ const CreateAgentFromTemplateSchema = z
       .string()
       .optional()
       .describe(
-        'Optional idempotency key. Reusing the same requestId returns the already-created agent instead of creating a duplicate.'
+        "Optional idempotency key: the same requestId returns the agent already created."
       ),
     branding: z.string().optional(),
     chatBgURL: z.string().url().optional(),
@@ -917,7 +919,7 @@ const UpdateConversationMessagesSchema = z.object({
   turns: z
     .array(ConversationTurnSchema)
     .describe(
-      'Complete replacement turn history. This replaces voiceglow/{agentId}/convos/{convoId}/convo/JSON_STRING.'
+      "The complete new history. Each turn needs from and messages."
     ),
   lgMessages: z.array(z.any()).optional().describe('Optional LangGraph/langchain message array passthrough.'),
   updateConversationMetadata: z
@@ -938,7 +940,7 @@ const DeleteConversationSchema = z.object({
 });
 
 const FLATTEN_EXPORT_DESCRIPTION =
-  'true: every message of every session (earlier restarts included) in data.turns, oldest first, each turn tagged with session (0 = oldest); metadata.sessions is then empty. Default false: earlier sessions in metadata.sessions, the current one in turns.';
+  "true: every message of every session in data.turns, oldest first, each tagged with session (0 = oldest). false (default): earlier sessions stay in metadata.sessions.";
 
 const ExportAllConversationsSchema = z.object({
   agentId: z.string().describe('The agent ID to export conversations from'),
@@ -1188,7 +1190,7 @@ const PatchKbDocSchema = z.object({
     .string()
     .min(1)
     .describe(
-      'Text to find in the KB field. Prefer an exact copy from get_kb_doc. Minor whitespace / line-ending drift is tolerated as a fallback; include enough surrounding context so the match is unique unless replace_all is true.'
+      "Text to find, unique unless replace_all is true."
     ),
   new_string: z
     .string()
@@ -1401,7 +1403,7 @@ const ListVoiceProvidersSchema = z.object({});
 const ListVoiceModelsSchema = z.object({
   provider: z
     .string()
-    .describe('Provider slug — one of: elevenlabs, deepgram, cartesia, rime-ai, openai, google-cloud, google-live, ultravox, minimax, playht, azure.'),
+    .describe('Provider slug, one of: elevenlabs, deepgram, cartesia, rime-ai, openai, google-cloud, google-live, ultravox, minimax.'),
 });
 
 const SearchVoicesSchema = z.object({
@@ -1444,7 +1446,7 @@ const InteractWithAgentSchema = z.object({
     .enum(['voiceglow-eu', '(default)'])
     .optional()
     .describe(
-      'Region bucket. Auto-derived from CONVOCORE_API_REGION (eu-gcp -> "voiceglow-eu", na-gcp -> "(default)") when omitted.'
+      "Region bucket; set automatically."
     ),
   sessionId: z.string().optional().describe('Optional session id; defaults to convoId server-side.'),
   messageType: z
@@ -1474,20 +1476,20 @@ const InteractWithAgentSchema = z.object({
     .record(z.any())
     .optional()
     .describe(
-      'Per-conversation user/context metadata (userName, userEmail, userPhone, origin, capturedVariables, ...). Surfaced to the agent system prompt where supported.'
+      "User and context data for the conversation (userName, userEmail, userPhone, origin, capturedVariables, ...)."
     ),
   agentData: z
     .record(z.any())
     .optional()
     .describe(
-      'Optional agent override. When provided with at least an `ID`, the server skips loading the agent doc from Firestore and uses this object instead.'
+      "Optional agent document (with ID) to use instead of the saved one."
     ),
   workspaceData: z.record(z.any()).optional().describe('Optional workspace override.'),
   turnsHistory: z
     .array(z.any())
     .optional()
     .describe(
-      'Optional override of conversation turns. When set, the server uses this instead of fetching from Firestore.'
+      "Optional conversation turns to use instead of the stored ones."
     ),
   disableUiEngine: z.boolean().optional().describe('Disable UI-engine JSON output for this turn.'),
   disableRecordHistory: z
@@ -1525,7 +1527,7 @@ const InteractWithAgentSchema = z.object({
     .record(z.any())
     .optional()
     .describe(
-      'Create or override agent variables for this interact turn only (env/default values become visible to the agent without permanently PATCHing the variable).'
+      "Agent variables for this turn only."
     ),
   actionMetadata: z
     .object({ mid: z.string().optional() })
@@ -1547,7 +1549,7 @@ const InteractWithAgentSchema = z.object({
     .optional()
     .default(false)
     .describe(
-      'When true, include every raw streamed chunk in the response (debug events, indexes, etc.). When false (default) the response keeps only aggregated text + actions + metadata + final turns to stay token-cheap.'
+      "true adds every raw streamed chunk. Default false."
     ),
 });
 
@@ -1626,7 +1628,7 @@ const NodeLlmConfigInputSchema = {
   description: 'Model of this node. Send only what changes.',
   additionalProperties: false,
   properties: {
-    modelId: { type: 'string', description: 'Chat model id (get_pricing_info section=models).' },
+    modelId: { type: 'string', description: 'Chat model id, e.g. claude-haiku-4-5-20251001.' },
     temperature: { type: 'number', description: '0 to 2.' },
     maxTokens: { type: 'number', description: 'Max output tokens per reply.' },
     serviceTier: { type: 'string', enum: ['default', 'priority'], description: 'OpenAI service tier.' },
@@ -1674,7 +1676,7 @@ const AgentNodeInputSchema = {
     toolUseBias: { type: 'number', description: '0 never uses tools, 1 only uses tools.' },
     toolsSettings: { type: 'object', description: 'Per-tool connection settings. Fields: googleCalendar, googleCalendarConfigs, outlookCalendar, outlookCalendarConfigs, googleSheets, airtable, calendly. Read the current value with get_agent.', additionalProperties: true },
     mcpServers: { type: 'array', items: { type: 'object', additionalProperties: true, description: 'Fields: name, url, transport, headers, auth.' }, description: 'MCP servers of this node. Fields: name, url, transport, headers, auth.' },
-    childrenNodes: { type: 'array', items: { type: 'object', additionalProperties: true, description: 'Fields: see childrenNodes in get_agent.' }, description: 'Routes to other nodes.' },
+    childrenNodes: { type: 'array', items: { type: 'object', properties: { nodeId: { type: 'string' }, condition: { type: 'string', description: 'When to move to that node.' } } }, description: 'Routes to other nodes.' },
     routerLlmConfig: NodeLlmConfigInputSchema,
     autoRerouter: { type: 'object', description: 'Rewind settings. Fields: enabled, level.', additionalProperties: true },
     startConfig: { type: 'object', description: 'Start node opening. Fields: initialMessage, voiceInitialMessage, userStarts, inboundUserStarts, outboundUserStarts, initialUiMessages.', additionalProperties: true },
@@ -1687,7 +1689,7 @@ const AgentNodeInputSchema = {
 const AgentVoiceConfigInputSchema = {
   type: 'object',
   description:
-    'Agent voiceConfig for voice-capable agents. Integrations/API keys generally live at workspace/org level; this config selects providers, models, voices, and call behavior for the agent.',
+    "Voice providers, models, voices and call behaviour. API keys normally live in the workspace.",
   properties: {
     transcriber: {
       type: 'object',
@@ -1965,6 +1967,11 @@ function shadowedVoiceWarning(before: unknown, after: unknown): string | undefin
   if (typeof voice !== 'string' || !voice.trim()) return undefined;
   if (next?.instructions === prev?.instructions || voice !== prev?.voiceInstructions) return undefined;
   return 'Chat prompt updated, but voice calls still use nodes[0].voiceInstructions, which was NOT changed. Update it too (patch_agent_prompt target="voiceInstructions"), or set it to "" with update_agent nodes so calls use instructions.';
+}
+
+function startNodeHasWebSearch(agent: any): boolean {
+  const ids = agent?.nodes?.[0]?.toolsIds;
+  return Array.isArray(ids) && ids.includes(WEB_SEARCH_BUILTIN_ID);
 }
 
 function normalizeTemplateAgentNodesForCreate(
@@ -3299,7 +3306,28 @@ async function createAgentFromTemplateFlowCore(args: z.infer<typeof CreateAgentF
     via: 'nodes.toolsIds';
     note: string;
   } | null = null;
-  if (attachSearch) {
+  let webSearchAttached = startNodeHasWebSearch(fullAgent);
+  if (createdAgentId && !attachSearch && webSearchAttached) {
+    // The API attaches web search to new agents by itself: take it off again when the caller said no.
+    stage = 'detach_web_search';
+    try {
+      await getActiveClient().updateAgent(createdAgentId, {
+        agent: {
+          enableNodes: true,
+          nodes: fullAgent.nodes.map((node: any) => ({
+            ...node,
+            ...(Array.isArray(node?.toolsIds) ? { toolsIds: node.toolsIds.filter((id: unknown) => id !== WEB_SEARCH_BUILTIN_ID) } : {}),
+          })),
+        },
+      } as any);
+      const reread: any = await getActiveClient().getAgent(createdAgentId);
+      fullAgent = reread?.data ?? reread;
+      webSearchAttached = startNodeHasWebSearch(fullAgent);
+    } catch {
+      // The agent exists either way; webSearchAttached below tells the caller it is still on.
+    }
+  }
+  if (webSearchAttached) {
     webSearchTool = {
       attached: true,
       toolId: WEB_SEARCH_BUILTIN_ID,
@@ -3329,7 +3357,9 @@ async function createAgentFromTemplateFlowCore(args: z.infer<typeof CreateAgentF
         'Public demo URL is https://app.convocore.ai/{eu|na}/prototype/{agentId}. Never use /agents/{id}. ' +
         `Model=${chatModelId} (fallback ${FALLBACK_CHAT_MODEL_ID}). ` +
         'Bake ground-truth facts into systemPrompt; nodes[0].kb.enabled enables auto RAG as a secondary layer. ' +
-        'Built-in web-search is on nodes[0].toolsIds when attachWebSearchTool=true. ' +
+        (webSearchAttached
+          ? `Built-in web-search is on nodes[0].toolsIds${attachSearch ? '' : ' although attachWebSearchTool=false: remove it with update_agent allowRemoveTools=true'}. `
+          : 'Web search is off. ') +
         'Run the mandatory 8–12 turn test protocol before declaring done.',
       agent: maskSecretFields(fullAgent ?? (result as any)?.data ?? result),
       createResponse: result,
@@ -3358,11 +3388,7 @@ const coreTools: Tool[] = [
   {
     name: 'create_agent',
     description:
-      'Create a Convocore agent (advanced/raw). Prefer create_agent_from_template for website/branded agents. ' +
-      'Always node-based: enableNodes is forced true; put the main prompt in systemPrompt (or nodes[0].instructions) — do NOT use vg_instructions (API rejects that field). ' +
-      'Default chat model is always claude-haiku-4-5-20251001 (Claude Haiku 4.5) on vg_defaultModel + nodes[0].llmConfig.modelId. UI Engine flags optional via vg_enableUIEngine*. ' +
-      'Lead notify: use funnelConfig (AI Funnel + lead scoring + email recipients) — do NOT create custom HTTP webhook tools for sales alerts. ' +
-      'Sets nodes[0].kb.enabled for auto RAG with maxChunks=3 and vgOptions.maxChunkSize=512 — still bake critical facts into systemPrompt. Do not raise chunk size or chunk count unless the user asks.',
+      "Create a Convocore agent from raw settings. create_agent_from_template is the option with recommended defaults. The main prompt goes in systemPrompt (or nodes[0].instructions); vg_instructions is rejected. Default chat model: claude-haiku-4-5-20251001 (Claude Haiku 4.5). funnelConfig sets lead scoring and email alerts. Knowledge base retrieval is on with maxChunks=3 and maxChunkSize=512, so key facts still belong in systemPrompt.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -3423,10 +3449,7 @@ const coreTools: Tool[] = [
   {
     name: 'create_agent_from_template',
     description:
-      'PRIMARY way to create chat+voice agents. Workspace is resolved internally from MCP configuration/workspace secret context (no workspaceId input). Uses strict template invariants: agentPlatform=vg, enableNodes=true, vg_enableUIEngine=true, vg_enableUIEngineForms=true + form notify, default funnelConfig (lead scoring + email notify), nodes[0].kb.enabled (auto RAG, maxChunks=3, vgOptions.maxChunkSize=512), nodes[0].toolsIds includes built-in web-search, chat model always claude-haiku-4-5-20251001 (Claude Haiku 4.5), standard prompt clauses. vg_* overrides blocked from additionalConfig. ' +
-      'NON-SALES agents (registration, internal, support-only): pass leadCapture=false and appendStandardPromptClauses=false (and attachWebSearchTool=false if it must not browse) so no sales text, funnel or lead forms are added. ' +
-      'CRITICAL: bake scraped ground-truth AND a labeled image catalog (after actually looking at the real photos) into systemPrompt — KB alone is not enough. Pass ownerNotifyEmails so the funnel can email sales. Do NOT invent HTTP notify-sales webhooks. Run 8–12 turn tests before declaring done. ' +
-      'Response includes prototypeUrl / tryItUrl — ALWAYS paste that link for the user to try the agent. Pattern: https://app.convocore.ai/{eu|na}/prototype/{agentId}. NEVER invent app.convocore.ai/agents/...',
+      "Create a chat and voice agent with recommended defaults: UI Engine and forms on, knowledge base retrieval on, web search attached, Claude Haiku 4.5 (claude-haiku-4-5-20251001) as chat model, a default lead funnel with email notifications, and standard prompt clauses. For non-sales agents (registration, internal, support only) pass leadCapture=false and appendStandardPromptClauses=false, plus attachWebSearchTool=false if it must not browse. Put the key facts and labelled image URLs in systemPrompt; the knowledge base alone is not enough. ownerNotifyEmails receive lead alerts. The workspace comes from the connection. Returns prototypeUrl / tryItUrl, the public link to try the agent.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -3439,7 +3462,7 @@ const coreTools: Tool[] = [
         voicePrompt: {
           type: 'string',
           description:
-            'Optional spoken prompt for voice calls (saved as nodes[0].voiceInstructions). If omitted, systemPrompt is used for voice as well.',
+            "Prompt for voice calls (nodes[0].voiceInstructions). Default: systemPrompt.",
         },
         voiceConfig: {
           ...AgentVoiceConfigInputSchema,
@@ -3499,12 +3522,12 @@ const coreTools: Tool[] = [
           type: 'array',
           items: { type: 'string' },
           description:
-            'Sales/owner emails. Used for form notify AND funnelConfig.notificationRules. Required for email alerts on hot leads. Do NOT create a custom HTTP webhook for this.',
+            "Sales/owner emails for form notifications and hot-lead alerts.",
         },
         appendStandardPromptClauses: {
           type: 'boolean',
           description:
-            'Default true: appends anti-repetition, lead-capture, knowledge-source, web-search, pricing and photo clauses to systemPrompt. Set false to store systemPrompt exactly as given (use for non-sales agents).',
+            "Default true: adds the standard clauses (lead capture, sources, web search, pricing, photos) to systemPrompt. false stores it exactly as given.",
         },
         attachWebSearchTool: {
           type: 'boolean',
@@ -3513,7 +3536,7 @@ const coreTools: Tool[] = [
         leadCapture: {
           type: 'boolean',
           description:
-            'Default true: installs the default lead funnel, lead collection rules and lead forms. Set false for non-sales agents (registration bots, internal assistants).',
+            "Default true: adds the default lead funnel, collection rules and forms. false for non-sales agents.",
         },
         enableAutoRag: {
           type: 'boolean',
@@ -3527,7 +3550,7 @@ const coreTools: Tool[] = [
         requestId: {
           type: 'string',
           description:
-            'Optional idempotency key. Reusing the same requestId returns the already-created agent instead of creating a duplicate.',
+            "Optional idempotency key: the same requestId returns the agent already created.",
         },
         branding: { type: 'string' },
         chatBgURL: { type: 'string', format: 'uri' },
@@ -3545,8 +3568,7 @@ const coreTools: Tool[] = [
   {
     name: 'get_agent',
     description:
-      'Retrieve details of a specific Convocore agent. Main prompt is always nodes[0].instructions (enableNodes is true for agents created via this MCP). Legacy vg_instructions only if nodes are absent on a very old agent. ownerID is the workspaceId and is read-only. ' +
-      'Response includes prototypeUrl / tryItUrl — share that public demo with the user (https://app.convocore.ai/{eu|na}/prototype/{agentId}). Never invent /agents/ links.',
+      "Retrieve one Convocore agent. The main prompt is nodes[0].instructions (vg_instructions only on very old agents without nodes). ownerID is the workspaceId and is read-only. The response includes prototypeUrl / tryItUrl, the public link to try the agent.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -3561,12 +3583,7 @@ const coreTools: Tool[] = [
   {
     name: 'update_agent',
     description:
-      'Update an existing Convocore agent (PATCH). For large prompt edits prefer patch_agent_prompt. ' +
-      'Main prompt: use systemPrompt → start node instructions. NEVER send vg_instructions or vg_systemPrompt. ' +
-      'Do NOT pass nodes[] unless you are changing nodes — omit it for title/UI/funnel/model updates. ' +
-      'Partial nodes[] are GET-merged by id; a toolsIds-only start node cannot blank instructions, and toolsIds in a patch are only ever ADDED (tools attached on the dashboard are kept). To detach tools pass allowRemoveTools=true. ' +
-      'Model: modelId. Lead notify: funnelConfig (steps + notificationRules.recipients). UI Engine: vg_enableUIEngine* + vg_uiEngineChannelConfig. ownerID is read-only. ' +
-      'Unknown parameters are rejected and nothing is saved. disabled, light and enableVertex cannot be changed through the API.',
+      "Update a Convocore agent; only the fields sent change. systemPrompt replaces the main prompt (start node instructions); patch_agent_prompt edits part of it. vg_instructions and vg_systemPrompt are not accepted. nodes[] is only needed to change nodes and is merged by id: it cannot blank instructions, and toolsIds are only ADDED unless allowRemoveTools=true. modelId sets the chat model. funnelConfig sets lead scoring and email alerts. ownerID is read-only. Unknown parameters are rejected and nothing is saved. disabled, light and enableVertex cannot be changed through the API.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -3597,7 +3614,7 @@ const coreTools: Tool[] = [
         systemPrompt: {
           type: 'string',
           description:
-            'Replace main prompt → nodes[0].instructions (enableNodes forced true). Prefer patch_agent_prompt for surgical edits.',
+            "Replaces the main prompt (nodes[0].instructions).",
         },
         ...AgentUiEngineInputSchemaProperties,
         ...FunnelAndLeadsInputSchemaProperties,
@@ -3606,12 +3623,12 @@ const coreTools: Tool[] = [
           type: 'array',
           items: AgentNodeInputSchema,
           description:
-            'Node patch. MCP merges onto the current graph by node id so partial updates (e.g. toolsIds) cannot blank nodes[0].instructions. Prefer systemPrompt for prompt writes.',
+            "Nodes to change, merged by node id (full ids from get_agent). The main prompt is easier with systemPrompt.",
         },
         additionalConfig: {
           ...zodSchema('agentAdvancedFields'),
           description:
-            'Every other agent field the API accepts, typed from the main agent schema. Send only what changes: nested objects (nodesSettings, vg_kb_llm, ui…) are deep-merged into the current value, so existing settings are kept. Do not put the main prompt here (use systemPrompt / patch_agent_prompt). Unknown fields are rejected up front with the valid names.',
+            "Every other agent field. Nested objects are merged into the saved value. The main prompt does not go here. Unknown fields are rejected with the valid names.",
         },
       },
       required: ['agentId'],
@@ -3620,12 +3637,7 @@ const coreTools: Tool[] = [
   {
     name: 'patch_agent_prompt',
     description:
-      'Performs string replacements in the start-node prompt (or proactiveMessage / customCSS). ' +
-      'USE THIS instead of update_agent when the prompt is large and you only need to change a specific section. ' +
-      'If get_agent returns empty instructions, this tool REFUSES a surgical patch — it will NOT replace the whole prompt with new_string. ' +
-      'Workflow: get_agent → copy the exact span into old_string → new_string is the replacement. ' +
-      'Only omit old_string when the field is truly empty and new_string is the FULL prompt. ' +
-      'target=auto patches the start node instructions. Never writes vg_instructions (API rejects it). sync_mirrors defaults false.',
+      "Replace text inside an agent's main prompt (or voice prompt, proactiveMessage, customCSS) without resending all of it. old_string is the exact text to find, copied from get_agent; new_string replaces it. Omit old_string only when the field is empty and new_string is the FULL prompt. target=auto edits the start node instructions. If the stored prompt comes back empty, a partial edit is refused.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -3636,7 +3648,7 @@ const coreTools: Tool[] = [
         old_string: {
           type: 'string',
           description:
-            'Text to find. Copy from get_agent. If the field is empty, this tool refuses a surgical patch — only omit old_string when installing a FULL prompt.',
+            "Exact text to find. Omit only when the field is empty and new_string is the FULL prompt.",
         },
         new_string: {
           type: 'string',
@@ -3646,18 +3658,18 @@ const coreTools: Tool[] = [
         replace_all: {
           type: 'boolean',
           description:
-            'If false (default), fails when old_string matches more than once. If true, replaces every occurrence.',
+            "false (default) fails when old_string matches more than once; true replaces every match.",
         },
         target: {
           type: 'string',
           enum: ['auto', 'nodes0', 'voiceInstructions', 'vg_instructions', 'vg_systemPrompt', 'proactiveMessage', 'customCSS'],
           description:
-            'Field to patch. auto / nodes0 / vg_instructions / vg_systemPrompt all write the start node instructions. voiceInstructions is the start node prompt used on voice calls (when empty, calls use instructions). customCSS patches widget CSS surgically.',
+            "Field to edit. auto, nodes0, vg_instructions and vg_systemPrompt all mean the start node instructions; voiceInstructions is the voice-call prompt; customCSS is the widget CSS.",
         },
         sync_mirrors: {
           type: 'boolean',
           description:
-            'When true, also apply the same replace to other writable prompt copies. Default false. vg_instructions / vg_systemPrompt are never written.',
+            "true also edits the other writable prompt copies. Default false.",
         },
       },
       required: ['agentId', 'new_string'],
@@ -3680,7 +3692,7 @@ const coreTools: Tool[] = [
   {
     name: 'list_agents',
     description:
-      'List accessible agents. Default mode="compact" returns only short fields (id, title, description, theme, flags, timestamps) so responses stay token-cheap — use this to find recent agents. mode="full" returns complete agent documents (nodes/prompts/voice/etc.) and is heavy; prefer get_agent for one agent, or search_agents for filtered lookup. Compact defaults limit=25 when omitted.',
+      'List accessible agents. mode="compact" (default) returns short fields (id, title, description, theme, flags, timestamps), 25 by default. mode="full" returns complete agent documents and is heavy.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -3688,7 +3700,7 @@ const coreTools: Tool[] = [
           type: 'string',
           enum: ['compact', 'full'],
           description:
-            'compact (default): short summary fields only. full: entire agent objects from the API (very large).',
+            "compact (default): short fields. full: complete objects (heavy).",
         },
         limit: {
           type: 'number',
@@ -3805,7 +3817,7 @@ const coreTools: Tool[] = [
     name: 'list_conversations',
     description:
       'List an agent\'s conversations, newest first, up to 20 per page. Each row has the conversation ID, time, ' +
-      'the stored summary (if one was generated), the user and the channel; message bodies are not included (get_conversation returns them). ' +
+      'the stored summary (if one was generated), the user and the channel; message bodies are not included (export_conversation returns the transcript). ' +
       'mode=full returns the complete list rows. Page with the returned nextCursor while hasMore is true.',
     inputSchema: {
       type: 'object',
@@ -3857,7 +3869,7 @@ const coreTools: Tool[] = [
   },
   {
     name: 'get_conversation',
-    description: 'Get details of a single conversation',
+    description: 'Get the record of one conversation: user, channel, tags, summary, captured variables and timestamps. The messages are in export_conversation.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -3899,7 +3911,7 @@ const coreTools: Tool[] = [
   {
     name: 'update_conversation_messages',
     description:
-      'Replace the stored message turn history for a conversation using PATCH /agents/{agentId}/convos/{convoId}/messages. This overwrites voiceglow/{agentId}/convos/{convoId}/convo/JSON_STRING with the provided `turns` array. Set updateConversationMetadata=true (default) to also refresh messagesNum, lastMessage, firstMessageTS, lastMessageTS, and lastModified on the light conversation doc. Because this is a full replacement, confirmReplace must be true.',
+      "Replace the whole stored message history of a conversation with the turns array. This overwrites the transcript, so confirmReplace must be true. updateConversationMetadata=true (default) also refreshes the message count, last message and timestamps.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -3914,7 +3926,7 @@ const coreTools: Tool[] = [
         turns: {
           type: 'array',
           description:
-            'Complete replacement turn history. Each turn requires from + messages. This array becomes the stored transcript history.',
+            "The complete new history. Each turn needs from and messages.",
           items: {
             type: 'object',
             properties: {
@@ -4014,7 +4026,7 @@ const coreTools: Tool[] = [
         updateConversationMetadata: {
           type: 'boolean',
           description:
-            'Default true. Refreshes messagesNum, lastMessage, firstMessageTS, lastMessageTS, and lastModified on the light conversation document.',
+            "Default true: refresh the message count, last message and timestamps.",
         },
         confirmReplace: {
           type: 'boolean',
@@ -4144,9 +4156,7 @@ const coreTools: Tool[] = [
   {
     name: 'get_conversations_bulk',
     description:
-      'Fetch lean summaries for many conversation IDs in one call (fan-out GETs with concurrency). ' +
-      'Returns {ID, summary, ts, capturedVariables, userName, origin} per convo. Max 50 IDs per call — chunk larger audits. ' +
-      'Workflow: list_conversations with cursor to collect IDs, then this tool (do NOT loop get_conversation).',
+      "Fetch short summaries for up to 50 conversation IDs in one call: { ID, summary, ts, capturedVariables, userName, origin }.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -4163,9 +4173,7 @@ const coreTools: Tool[] = [
   {
     name: 'query_conversations',
     description:
-      'MCP-side filter over conversations (NOT a SQL analytics API). Cursor-pages list_conversations then bulk-gets details when filters need summary/capturedVariables/userName. ' +
-      'Bounded by maxScan (default 200). Use for audits like summaryContains or capturedVariableExists. ' +
-      'True server-side filters (hasQuote, eventDateWithin) need a future backend endpoint.',
+      "Filter conversations by summary text, captured variables, notes and similar. Scans up to maxScan conversations (default 200) and returns the matches, so it can miss older ones.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -4243,10 +4251,7 @@ const coreTools: Tool[] = [
   {
     name: 'create_kb_from_urls',
     description:
-      'PREFERRED for adding many website pages to an agent KB. Pass up to 50 URLs; the Convocore KB router scrapes them (scrapeContent=true). ' +
-      'Do NOT web-fetch/scrape_url then paste content into create_kb_doc — that is slow and duplicates work. ' +
-      'mode=per_url (default): one KB doc per URL. mode=batch: one API call with urls[]. ' +
-      'For a whole site prefer create_kb_doc sourceType=sitemap. Scraping is async — poll list_kb_docs/get_kb_doc for status.',
+      "Add many website pages to an agent's knowledge base: up to 50 URLs, scraped by Convocore. mode=per_url (default): one document per URL. mode=batch: one API call. A whole site is create_kb_doc with sourceType=sitemap. Scraping is async; list_kb_docs shows the status.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -4293,10 +4298,7 @@ const coreTools: Tool[] = [
   {
     name: 'create_kb_doc',
     description:
-      'Add one knowledge base source (VG agents). For many page URLs use create_kb_from_urls instead. ' +
-      'For websites: sourceType=url with urls[] + scrapeContent=true (KB router scrapes). ' +
-      'For whole-site: sourceType=sitemap + sitemapUrl + maxPages + scrapeContent=true. ' +
-      'sourceType=doc only for raw text you already have — do not paste web-fetched HTML here.',
+      "Add one knowledge base source. Pages: sourceType=url with urls[] and scrapeContent=true. Whole site: sourceType=sitemap with sitemapUrl, maxPages and scrapeContent=true. Raw text: sourceType=doc.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -4447,11 +4449,7 @@ const coreTools: Tool[] = [
   {
     name: 'patch_kb_doc',
     description:
-      'Performs string replacements in a knowledge-base document — same idea as Cursor StrReplace for files. ' +
-      'USE THIS instead of update_kb_doc when the document body is large and you only need to change a specific section. ' +
-      'Workflow: get_kb_doc → copy the span into old_string (include enough surrounding context to make it unique) → new_string is the replacement → this tool patches content (or name) and PATCHes the KB doc. ' +
-      'Prefer an exact copy from get_kb_doc; minor whitespace/line-ending drift is tolerated as a fallback. Prefer this over rewriting the entire content field. ' +
-      'Only use replace_all=true when you intentionally want every occurrence changed.',
+      "Replace text inside a knowledge base document without resending all of it. old_string is the text to find, copied from get_kb_doc with enough context to be unique (small whitespace differences are tolerated); new_string replaces it. replace_all=true changes every occurrence.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -4466,7 +4464,7 @@ const coreTools: Tool[] = [
         old_string: {
           type: 'string',
           description:
-            'Text to find in the KB field. Prefer an exact copy from get_kb_doc; minor whitespace/line-ending drift is tolerated. Include surrounding context so the match is unique unless replace_all is true.',
+            "Text to find, unique unless replace_all is true.",
         },
         new_string: {
           type: 'string',
@@ -4476,7 +4474,7 @@ const coreTools: Tool[] = [
         replace_all: {
           type: 'boolean',
           description:
-            'If false (default), fails when old_string matches more than once. If true, replaces every occurrence.',
+            "false (default) fails when old_string matches more than once; true replaces every match.",
         },
         field: {
           type: 'string',
@@ -4523,11 +4521,7 @@ const coreTools: Tool[] = [
   {
     name: 'scrape_url',
     description:
-      'Validate and/or scrape HTTP(S) URLs. ' +
-      'DEFAULT mode=check: fast ping of one or many links/images (up to 20) — returns status (200/301/404/etc), ok, content-type, final URL after redirects. Use this to verify widget images, logos, CDN assets, booking links, or any URL before putting it on an agent. ' +
-      'mode=scrape: full Convocore crawler scrape of ONE page (waits up to ~120s) for text/colours/favicon/images when building branded agents. After scrape, CHECK image URLs then look at every important photo so you know what each picture is before putting it in the agent prompt. Default useProxy=false (~1 credit). ' +
-      'CRITICAL — proxy: ONLY if a normal (useProxy=false) scrape fails/blocks AND the user explicitly confirms. Proxy is MUCH more expensive (~60 credits/page) and CONSUMES Convocore workspace credits. Requires useProxy=true + confirmExpensiveProxy=true. Never enable proxy proactively. ' +
-      'Do NOT use scrape for KB ingest (use create_kb_from_urls). Workspace is resolved internally — never pass workspaceId.',
+      "Check or scrape web URLs. mode=check (default) pings up to 20 links or images and returns status, content type and final URL. mode=scrape reads one page with the Convocore crawler (up to about 120s) and returns text, colours, favicon and images. A normal scrape costs about 1 credit. The proxy costs about 60 credits per page: use it only when a normal scrape failed AND the user explicitly confirmed; it needs useProxy=true and confirmExpensiveProxy=true. To add pages to a knowledge base use create_kb_from_urls.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -4557,7 +4551,7 @@ const coreTools: Tool[] = [
         confirmExpensiveProxy: {
           type: 'boolean',
           description:
-            'Must be true together with useProxy=true. Confirms the user approved burning extra Convocore workspace credits for proxy scraping.',
+            "Must be true with useProxy=true: the user approved the extra credits.",
         },
       },
     },
@@ -4566,10 +4560,7 @@ const coreTools: Tool[] = [
   {
     name: 'get_website_embed_code',
     description:
-      "MUST CALL whenever the user asks to deploy/embed/add their agent to a website, get the widget script, iframe code, popup chat bubble, or 'where is the code'. " +
-      "Returns a ready-to-paste HTML snippet with the real agent ID and region filled in (popup, full-width inline, modal, or React voice-only example). " +
-      "Do NOT redirect the user to the dashboard Channels/Deployment tab instead of returning this code. " +
-      "If agentId is unknown, call list_agents first, then call this tool.",
+      "Return the code that puts an agent on a website, with its real agent ID and region filled in: popup, full-width inline, modal, or a React voice-only example.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -4592,22 +4583,14 @@ const coreTools: Tool[] = [
   {
     name: 'get_widget_css_styling_guide',
     description:
-      "MUST CALL FIRST whenever the user asks to style/restyle/theme the Convocore (vg) chat widget — e.g. 'change the icons to black', 'make the header purple', 'recolor the send button', 'theme the widget dark', 'change the user bubble color', 'restyle the proactive teaser'. " +
-      "Returns the FULL authoritative styling guide (the same SYSTEM_PROMPT used by Convocore's server-side AI CSS generator) including: " +
-      "(a) the global output rules (always wrap in ```css, always !important, never invent class names), " +
-      "(b) the CRITICAL compound-element CASCADE rule for color/icon changes (.vg-foo, .vg-foo *, .vg-foo svg, .vg-foo path { color + stroke }), " +
-      "(c) hard constraints (don't color .vg-message-inner-container-human, don't hide the input, etc.), " +
-      "(d) the COMPLETE class & id map (.vg-* selectors for every part of the widget — header, footer input, send button, messages, proactive bubble, notices, cards, voice mode, live agents, etc.), " +
-      "(e) the NextUI/Tailwind color system, and (f) ready-made selector recipes mapping plain-English asks to selectors. " +
-      "If you pass agentId, the agent's current customCSS is appended so the model can refine/extend it instead of duplicating rules. " +
-      "After calling this, generate CSS that strictly follows the guide, then call update_agent_custom_css to persist it.",
+      "Return the full styling guide for the Convocore chat widget: output rules, the cascade rule for colour and icon changes, hard constraints, the complete .vg-* class and id map, the colour system, and selector recipes. Useful before changing widget colours, icons, header, bubbles or buttons with update_agent_custom_css. With agentId, the agent's current customCSS is included.",
     inputSchema: {
       type: 'object',
       properties: {
         agentId: {
           type: 'string',
           description:
-            "Optional. If provided, the agent's current customCSS is appended to the guide so you can extend/refine the existing rules instead of duplicating them.",
+            "Optional: adds this agent's current customCSS to the guide.",
         },
       },
       required: [],
@@ -4616,7 +4599,7 @@ const coreTools: Tool[] = [
   {
     name: 'get_agent_custom_css',
     description:
-      "Read the agent's current customCSS field (the per-agent CSS override applied to the chat widget). Returns the raw CSS string (empty string if none set). Use this before editing so you can produce a merged result for update_agent_custom_css.",
+      "Read the agent's current customCSS (the CSS override of the chat widget). Empty string if none is set.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -4783,9 +4766,7 @@ const coreTools: Tool[] = [
   {
     name: 'update_agent_custom_css',
     description:
-      "Overwrite the agent's customCSS field with new CSS that styles the chat widget. IMPORTANT: this REPLACES the existing customCSS value — always pass the FULL merged CSS (existing + your new rules), not just the delta. " +
-      "Workflow: (1) call get_widget_css_styling_guide to load selectors + rules, (2) optionally call get_agent_custom_css to read what's already there, (3) generate the merged CSS following the guide, (4) call this tool to persist. " +
-      "Pass an empty string to clear all customCSS for the agent.",
+      "Save the chat widget CSS of an agent. Replaces the whole customCSS field, so merge with the current value from get_agent_custom_css. Selectors and rules are in get_widget_css_styling_guide. An empty string clears it.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -4850,22 +4831,19 @@ const coreTools: Tool[] = [
   {
     name: 'list_voice_providers',
     description:
-      'List every TTS voice provider Convocore supports (elevenlabs, deepgram, cartesia, rime-ai, openai, google-cloud, google-live (Gemini Live), ultravox, minimax, playht, azure). ' +
-      "For each provider returns the workspace secret-key name (e.g. ELEVENLABS_API_KEY) and a `requiresWorkspaceApiKey` flag indicating whether the platform has a server-side fallback or the workspace must BYOK. " +
-      'Read-only — does NOT consume credits.',
+      "List every voice (TTS) provider Convocore supports, with the workspace secret name each uses and requiresWorkspaceApiKey, which tells whether the workspace must bring its own key. No credits.",
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'list_voice_models',
     description:
-      'List the available TTS models for a given provider (e.g. "aura-2" for Deepgram, "eleven_multilingual_v2" for ElevenLabs). ' +
-      'Use the returned modelId values with `search_voices` / `list_provider_voices` to filter the catalog. Read-only — does NOT consume credits.',
+      'List the TTS models of a provider (e.g. "aura-2" for Deepgram). modelId filters search_voices and list_provider_voices. No credits.',
     inputSchema: {
       type: 'object',
       properties: {
         provider: {
           type: 'string',
-          description: 'Provider slug, e.g. "elevenlabs", "deepgram", "cartesia", "openai", "google-cloud", "azure".',
+          description: 'Provider slug, e.g. "elevenlabs", "deepgram", "cartesia", "openai", "google-cloud".',
         },
       },
       required: ['provider'],
@@ -4874,8 +4852,7 @@ const coreTools: Tool[] = [
   {
     name: 'search_voices',
     description:
-      'Unified voice search across one or more TTS providers. Every result is normalized to { voiceId, name, provider, previewUrl, filters: { accent, gender, useCase, language } }. ' +
-      'Use this when the user asks for a voice by gender / language / accent without caring which provider. Read-only — does NOT consume credits.',
+      "Search voices across one or more TTS providers by gender, language, accent or use case. Results are { voiceId, name, provider, previewUrl, filters }. No credits.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -4892,7 +4869,7 @@ const coreTools: Tool[] = [
   {
     name: 'list_provider_voices',
     description:
-      'Browse the voice catalog for ONE specific provider with the same filter params as search_voices. Use when the user has already chosen a provider (e.g. "show me ElevenLabs male British voices"). Read-only — does NOT consume credits.',
+      "Browse the voices of ONE provider, with the same filters as search_voices. No credits.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -4923,24 +4900,7 @@ const coreTools: Tool[] = [
   {
     name: 'interact_with_agent',
     description:
-      "Send one test message to one of the user's Convocore agents and return the agent's reply, exactly as a customer chatting with it would see it. " +
-      "The agent answers with its own prompt, knowledge base and tools, so a turn can run the agent's configured actions (bookings, lookups) and spends credits like a real chat. " +
-      "Returns { assistantText, uiEngineEnabled, uiEngineSnapshot, uiEngineSummary, actions, metadata, turns, durationMs, timedOut }.\n\n" +
-      "USAGE:\n" +
-      "- Use the SAME `convoId` across turns to keep history; use a fresh one to start a new conversation.\n" +
-      "- `prompt: \"start\"` triggers the agent's initial greeting (no user message added).\n" +
-      "- For images, set messageType=\"visual\" and pass `visualPayload`.\n" +
-      "- `bucket` is auto-derived from CONVOCORE_API_REGION; only override if you really mean to talk to the other region.\n" +
-      "- Set `raw: true` to include every streamed chunk (debug frames, chunkIndex, every UI Engine snapshot, etc.) when you need the full trace. Default keeps the response token-cheap.\n" +
-      "- TESTING: set `isTest: true` for test chats. Pass `toolTest: { toolId, toolName, mode: validate|generate-and-test }` to exercise one HTTP tool (or use dedicated `test_agent_tool`). Pass `variablesOverrides` / `initNodesOptions` to trial variables without permanently changing them.\n" +
-      "- For a direct HTTP dry-run of a tool's serverUrl use `test_agent_tool_request`. For multi-turn suites use `run_agent_auto_test`.\n\n" +
-      "INTERPRETING THE RESPONSE:\n" +
-      "- When `uiEngineEnabled: false`, the agent streamed plain Markdown — read `assistantText`.\n" +
-      "- When `uiEngineEnabled: true`, the agent streamed UI Engine snapshots — read `uiEngineSnapshot` (parsed final TurnProps) and `uiEngineSummary` (compact per-message summary). `assistantText` may be empty in this mode.\n" +
-      "- To force plain text on a UI-Engine-enabled agent for one turn, pass `disableUiEngine: true`.\n\n" +
-      UI_ENGINE_PRIMER + "\n\n" +
-      "For the FULL UI Engine schema (every payload field, validation rules, allowed enums) call `get_ui_engine_spec` first.\n\n" +
-      "WARNING: This consumes Convocore credits exactly like a real agent turn (LLM + voice + tools). It is NOT a dry-run.",
+      "Send one test message to one of the user's Convocore agents and return its reply, exactly as a customer would see it. The agent answers with its own prompt, knowledge base and tools, so a turn can run its configured actions (bookings, lookups) and spends credits like a real chat: it is not a dry run. Reuse the same convoId to continue a conversation; a new convoId starts a new one. prompt=\"start\" triggers the greeting. For an image send messageType=\"visual\" with visualPayload. isTest=true marks a test chat. toolTest { toolId, toolName, mode } exercises one HTTP tool; variablesOverrides / initNodesOptions try variables without saving them. Returns { assistantText, uiEngineEnabled, uiEngineSnapshot, uiEngineSummary, actions, metadata, turns, durationMs, timedOut }. With uiEngineEnabled=false the reply is Markdown in assistantText; with true it is in uiEngineSnapshot / uiEngineSummary and assistantText may be empty. disableUiEngine=true gives plain text for one turn. raw=true adds every streamed chunk. Message formats are described by get_ui_engine_spec.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -4959,7 +4919,7 @@ const coreTools: Tool[] = [
           type: 'string',
           enum: ['voiceglow-eu', '(default)'],
           description:
-            'Region bucket. Auto-derived from CONVOCORE_API_REGION when omitted (eu-gcp -> "voiceglow-eu", na-gcp -> "(default)").',
+            "Region bucket; set automatically.",
         },
         sessionId: {
           type: 'string',
@@ -4998,18 +4958,18 @@ const coreTools: Tool[] = [
         lightConvoData: {
           type: 'object',
           description:
-            'Per-conversation user/context metadata (userName, userEmail, userPhone, origin, capturedVariables, ...). Surfaced to the agent system prompt where supported.',
+            "User and context data for the conversation (userName, userEmail, userPhone, origin, capturedVariables, ...).",
         },
         agentData: {
           type: 'object',
           description:
-            'Optional agent override. When provided with at least an `ID`, the server skips loading the agent doc from Firestore.',
+            "Optional agent document (with ID) to use instead of the saved one.",
         },
         workspaceData: { type: 'object', description: 'Optional workspace override.' },
         turnsHistory: {
           type: 'array',
           description:
-            'Optional override of conversation turns. When set, the server uses this instead of fetching from Firestore.',
+            "Optional conversation turns to use instead of the stored ones.",
         },
         disableUiEngine: {
           type: 'boolean',
@@ -5051,7 +5011,7 @@ const coreTools: Tool[] = [
         variablesOverrides: {
           type: 'object',
           description:
-            'Create or override agent variables for this interact turn only (without permanently PATCHing variables).',
+            "Agent variables for this turn only.",
         },
         actionMetadata: {
           type: 'object',
@@ -5063,12 +5023,12 @@ const coreTools: Tool[] = [
           minimum: 1000,
           maximum: 600000,
           description:
-            'How long to wait for the streamed turn to complete before closing the WebSocket. Default 120000 (120s), max 600000 (10min).',
+            "How long to wait for the reply, in ms. Default 120000, max 600000.",
         },
         raw: {
           type: 'boolean',
           description:
-            'When true, include every raw streamed chunk in the response. Default false (token-cheap aggregated view only).',
+            "true adds every raw streamed chunk. Default false.",
         },
       },
       required: ['agentId', 'convoId'],
@@ -5077,15 +5037,7 @@ const coreTools: Tool[] = [
   {
     name: 'get_ui_engine_spec',
     description:
-      "Return the FULL Convocore UI Engine schema (the structured message format agents emit when `vg_enableUIEngine: true`). " +
-      "ALWAYS CALL THIS FIRST when: " +
-      "(a) testing a UI-Engine-enabled agent via `interact_with_agent` and you need to validate the output, OR " +
-      "(b) creating / updating an agent that should produce UI Engine output (so the system prompt teaches the LLM to emit valid `text` / `choice` / `visual` / `cardV2` / `carousel` / `iFrame` / `form` / `input` / invoice / calendarBooking messages). " +
-      "Also documents agent feature flags (vg_enableUIEngineForms, vg_enableUIEngineInvoice, vg_enableUIEngineCalendarBooking, vg_uiEngineChannelConfig) used by update_agent to allow/deny which UI elements the agent may show. " +
-      "Returns: meta (streaming + channel-gating + agentFeatureFlags), envelopes (TurnProps / ChatMessage), messageTypes, shared types, rules, and a validationChecklist. " +
-      "Use `section` to narrow the response: \"meta\" | \"envelopes\" | \"message_types\" | \"shared\" | \"rules\" | \"checklist\" | \"primer\" | \"all\" (default). " +
-      "Use `messageType` to drill into a single message-type schema (e.g. \"choice\" or \"form\"). " +
-      "Static knowledge — does NOT hit the API and does NOT consume credits.",
+      "Return the Convocore UI Engine schema: the structured messages an agent emits when vg_enableUIEngine is true (text, choice, visual, cardV2, carousel, iFrame, form, input, invoice, calendarBooking), the agent feature flags, streaming and channel rules, and a validation checklist. section narrows the response; messageType returns one message type. Static reference: no API call and no credits.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -5106,7 +5058,7 @@ const coreTools: Tool[] = [
   {
     name: 'get_channel_integration_spec',
     description:
-      'Return static Convocore channel-integration schema guidance for MCP clients. Use this before configuring or explaining WhatsApp, Facebook Messenger, Instagram, or SMS routing. It clarifies canonical storage locations, safe update fields, read-only/system-managed fields, credential masking, WhatsApp coexistence/AI behavior settings, Messenger/Instagram page mapping, and why Twilio SMS tools must not be used for WhatsApp Cloud API numbers. Static knowledge — does NOT hit the API.',
+      "Return reference notes on how WhatsApp, Messenger, Instagram and SMS are stored and routed: safe and read-only fields, credential masking, WhatsApp coexistence and AI settings, page mapping, and why Twilio SMS tools do not apply to WhatsApp Cloud API numbers. Static: no API call.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -5114,7 +5066,7 @@ const coreTools: Tool[] = [
           type: 'string',
           enum: ['all', 'meta', 'whatsapp', 'metaPages', 'sms'],
           description:
-            'Which section to return. "whatsapp" covers waNumbers, coexistence, AI reply controls, voice settings, safe patch matrix, and recommended tools. "metaPages" covers Facebook Messenger/Instagram page docs. "sms" covers Twilio SMS separation.',
+            "Which section to return.",
         },
       },
     },
@@ -5294,7 +5246,7 @@ const sessionHandlers: Record<string, ToolHandler> = {
 
 // Handle list tools request
 server.setRequestHandler(ListToolsRequestSchema, async () => {
-  return { tools: listedTools };
+  return { tools: listedTools.map(toListedTool) };
 });
 
 // ==================== MCP PROMPTS ====================
@@ -5788,10 +5740,9 @@ const handleCallTool = async (request: CallToolRequest) => {
       case 'export_agent': {
         const validated = ExportAgentSchema.parse(args);
         const exported: any = await getActiveClient().exportAgentTemplate(validated.agentId);
-        // Channel tokens and keys on the agent record are not imported anyway. Tool and variable secrets
-        // stay: import_agent writes them to the copy, so masking them would break it.
-        const template = exported?.agentTemplate ?? exported?.data?.agentTemplate;
-        if (template?.agentData) template.agentData = maskSecretFields(template.agentData);
+        // Secrets are masked; import_agent leaves masked fields out and lists them.
+        const holder = exported?.agentTemplate ? exported : exported?.data;
+        if (holder?.agentTemplate) holder.agentTemplate = maskExportedTemplate(holder.agentTemplate);
         const result = exported;
         return {
           content: [
@@ -5814,10 +5765,22 @@ const handleCallTool = async (request: CallToolRequest) => {
           throw new Error('agentTemplate is not an exported template (agentTemplate.agentData.ID is missing). Pass the whole export_agent result unchanged.');
         }
         const clean = stripMaskedValues(template);
-        const result = withMaskedNote(
-          await getActiveClient().importAgentTemplate(clean.value, validated.agentName),
-          clean.masked
+        const imported: any = maskAgentAndToolSecrets(
+          await getActiveClient().importAgentTemplate(clean.value, validated.agentName)
         );
+        const secretsToSet = clean.masked.filter((path) => /^(tools|variables)\b/.test(path));
+        const result =
+          clean.masked.length === 0
+            ? imported
+            : {
+                ...imported,
+                ignoredMaskedFields: clean.masked,
+                maskedNote:
+                  'The export hides secrets, so these fields were left empty on the new agent and nothing was saved in their place.' +
+                  (secretsToSet.length > 0
+                    ? ' Its tools need the real values: set them with update_agent_tool / update_agent_variable or in the dashboard. clone_agent copies an agent with its secrets inside the same workspace.'
+                    : ''),
+              };
         return {
           content: [
             {
@@ -6275,7 +6238,7 @@ const handleCallTool = async (request: CallToolRequest) => {
                   creditNote: useProxy
                     ? 'Proxy scrape used — significantly more expensive (~60 credits/page vs ~1 without proxy). Credits are deducted from the Convocore workspace.'
                     : 'Normal scrape (no proxy) — ~1 credit/page. If this fails because the site blocks scrapers, ask the user before retrying with useProxy=true + confirmExpensiveProxy=true.',
-                  ...result,
+                  ...maskSecretFields(result),
                 },
                 null,
                 2
@@ -6652,7 +6615,7 @@ const handleCallTool = async (request: CallToolRequest) => {
 
       case 'list_voice_providers': {
         ListVoiceProvidersSchema.parse(args ?? {});
-        const result = await getActiveClient().listVoiceProviders();
+        const result = withoutUnavailableProviders(await getActiveClient().listVoiceProviders());
         return {
           content: [{ type: 'text', text: JSON.stringify(result) }],
         };
@@ -6660,7 +6623,7 @@ const handleCallTool = async (request: CallToolRequest) => {
 
       case 'list_voice_models': {
         const validated = ListVoiceModelsSchema.parse(args);
-        const result = await getActiveClient().listVoiceModels(validated.provider);
+        const result = await voiceLookup(validated.provider, () => getActiveClient().listVoiceModels(validated.provider));
         return {
           content: [{ type: 'text', text: JSON.stringify(result) }],
         };
@@ -6677,7 +6640,7 @@ const handleCallTool = async (request: CallToolRequest) => {
       case 'list_provider_voices': {
         const validated = ListProviderVoicesSchema.parse(args);
         const { provider, ...filters } = validated;
-        const result = await getActiveClient().listProviderVoices(provider, filters);
+        const result = await voiceLookup(provider, () => getActiveClient().listProviderVoices(provider, filters));
         return {
           content: [{ type: 'text', text: JSON.stringify(result) }],
         };
@@ -6685,7 +6648,7 @@ const handleCallTool = async (request: CallToolRequest) => {
 
       case 'get_voice': {
         const validated = GetVoiceSchema.parse(args);
-        const result = await getActiveClient().getVoice(validated.provider, validated.voiceId);
+        const result = await voiceLookup(validated.provider, () => getActiveClient().getVoice(validated.provider, validated.voiceId));
         return {
           content: [{ type: 'text', text: JSON.stringify(result) }],
         };
@@ -6701,6 +6664,7 @@ const handleCallTool = async (request: CallToolRequest) => {
         };
 
         const result = await getActiveClient().interactWithAgent(request, { timeoutMs });
+        const failure = interactFailure(result, rest.prompt);
 
         // When the tested agent emitted UI Engine output, attach an
         // inline guidance block so the calling LLM knows EXACTLY what
@@ -6736,7 +6700,10 @@ const handleCallTool = async (request: CallToolRequest) => {
             };
 
         return {
-          content: [{ type: 'text', text: JSON.stringify(responsePayload) }],
+          ...(failure ? { isError: true } : {}),
+          content: [
+            { type: 'text', text: JSON.stringify(failure ? { success: false, message: failure, ...responsePayload } : responsePayload) },
+          ],
         };
       }
 

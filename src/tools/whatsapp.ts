@@ -76,9 +76,7 @@ const tools: Tool[] = [
   {
     name: 'get_whatsapp_ai_rules',
     description:
-      'Read the WhatsApp "AI rules" of a Convocore agent: the rules that decide whether the AI replies to an inbound WhatsApp message (dashboard: Channels → WhatsApp → AI rules). ' +
-      'Returns inboundEngagement (null when never configured — then the AI replies to everything except what the legacy per-number guards block), the defaults, every WhatsApp number assigned to the agent with its phoneId and AI settings (aiPaused, newContactsOnly, coexistenceSettings), and warnings for configurations that keep the AI silent. ' +
-      'Meta credentials are never returned. Call this before update_whatsapp_ai_rules / update_whatsapp_number_settings.',
+      "Read the WhatsApp AI rules of an agent: what decides whether the AI replies to an inbound WhatsApp message. Returns inboundEngagement (null when never configured: the AI replies to everything except what per-number guards block), the defaults, each WhatsApp number with its phoneId and AI settings, and warnings for setups that keep the AI silent. Credentials are never returned.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -94,10 +92,7 @@ const tools: Tool[] = [
   {
     name: 'update_whatsapp_ai_rules',
     description:
-      'Change the WhatsApp "AI rules" of a Convocore agent — when the AI should or should not reply to inbound WhatsApp messages. Partial update: send only the fields to change; lists (triggerPhrases, participantList, availability.days) are replaced as a whole, so read them first with get_whatsapp_ai_rules to add or remove one entry. ' +
-      'Decision order for each inbound message: availability schedule → participant list → thread ownership → trigger phrases → aiRule. ' +
-      'Does NOT change what the agent says (use update_agent / patch_agent_prompt) and does NOT pause a number (use update_whatsapp_number_settings aiPaused). ' +
-      'The response carries warnings when the saved combination would keep the AI silent — relay them to the user.',
+      "Change the WhatsApp AI rules of an agent: when the AI replies to inbound WhatsApp messages. Only the fields sent change, but lists (triggerPhrases, participantList, availability.days) are replaced whole (get_whatsapp_ai_rules returns them). Order: availability schedule, participant list, thread ownership, trigger phrases, aiRule. Does not change what the agent says and does not pause a number (update_whatsapp_number_settings aiPaused does). The response carries warnings when the result would keep the AI silent.",
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -192,12 +187,10 @@ const tools: Tool[] = [
   {
     name: 'update_whatsapp_number_settings',
     description:
-      'Change the AI behaviour of ONE WhatsApp number assigned to a Convocore agent (get phoneId from get_whatsapp_ai_rules). Partial update: send only the fields to change. ' +
-      'Use aiPaused to stop/resume all AI replies on the number, and coexistenceSettings for numbers shared with the WhatsApp Business app. ' +
-      'Does not connect, reassign or remove numbers, and never touches Meta credentials. For reply conditions (phrases, AI rule, schedule, allow/deny list) use update_whatsapp_ai_rules.',
+      "Change the AI behaviour of ONE WhatsApp number of an agent (phoneId from get_whatsapp_ai_rules). Only the fields sent change. aiPaused stops or resumes all AI replies on the number; coexistenceSettings is for numbers shared with the WhatsApp Business app. Reply conditions are in update_whatsapp_ai_rules.",
     annotations: {
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: true,
       openWorldHint: true,
     },
@@ -264,11 +257,7 @@ const tools: Tool[] = [
   {
     name: 'update_whatsapp_follow_ups',
     description:
-      'Set the WhatsApp follow-ups of a Convocore agent: automatic messages when a customer stops replying. Replaces the whole sequence (read it first with get_whatsapp_follow_ups). ' +
-      "Each step: delayMinutes counted from the customer's LAST message (not the previous step), 1 to 43200 (30 days), e.g. 60, 480, 1440. A new customer message cancels pending follow-ups and restarts the sequence. " +
-      "Meta rule: free text (message) only goes out within 24h of the customer's last message. Steps at 24h or later MUST have an APPROVED templateName + templateLanguage (create one with whatsapp_templates_write and wait for approval). " +
-      "A step may have both: the message is used while the window is open, the template after. {{contact_name}} in message or templateBodyParams becomes the customer's WhatsApp name. " +
-      'Chats a human has taken over are skipped unless skipIfHumanHandoff=false. Relay the returned warnings to the user.',
+      "Set the WhatsApp follow-ups of an agent: automatic messages when a customer stops replying. Replaces the whole sequence (get_whatsapp_follow_ups returns the current one). delayMinutes counts from the customer's LAST message, 1 to 43200 (30 days). A new customer message cancels pending follow-ups. Meta allows free text only within 24h of that message, so steps at 24h or later need an APPROVED templateName + templateLanguage; a step may have both. {{contact_name}} becomes the customer's WhatsApp name. Chats taken over by a human are skipped unless skipIfHumanHandoff=false. The response carries warnings for the user.",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: 'object',

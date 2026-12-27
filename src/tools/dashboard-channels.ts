@@ -18,7 +18,7 @@ const specs: RpcToolSpec[] = [
     name: 'whatsapp_numbers_read',
     kind: 'read',
     description:
-      'Read details of the WhatsApp numbers connected to an agent. For a quick "is it connected" check use get_agent_channels; for reply rules use get_whatsapp_ai_rules.',
+      "Read details of the WhatsApp numbers connected to an agent. Reply rules are in get_whatsapp_ai_rules.",
     required: ['agentId'],
     properties: { agentId, phoneId },
     actions: {
@@ -51,7 +51,7 @@ const specs: RpcToolSpec[] = [
     kind: 'write',
     caution: true,
     description:
-      'Manage a connected WhatsApp number. To CONNECT a new number use create_channel_connect_link (the user must log in with Meta). Confirm with the user before remove.',
+      "Manage a connected WhatsApp number. New numbers are connected with create_channel_connect_link. Confirm with the user before remove.",
     required: ['agentId', 'phoneId'],
     properties: {
       agentId,
@@ -106,7 +106,7 @@ const specs: RpcToolSpec[] = [
     kind: 'write',
     caution: true,
     description:
-      'Create, edit or delete WhatsApp message templates. New and edited templates go to Meta for review before they can be used. Placeholders are {{1}}, {{2}}… in order.',
+      "Create, edit or delete WhatsApp message templates. New and edited templates go to Meta for review before use. Placeholders are {{1}}, {{2}} in order.",
     required: ['agentId', 'phoneId'],
     properties: {
       agentId,
@@ -147,8 +147,7 @@ const specs: RpcToolSpec[] = [
     name: 'notifications_read',
     kind: 'read',
     description:
-      'Your notifications inbox: things that changed outside this conversation. Today: Meta review results for WhatsApp templates (APPROVED / REJECTED / PAUSED / DISABLED, with the rejection reason). ' +
-      'Check it at the start of a session and after submitting or editing a template, instead of polling every template. Mark items handled with notifications_write.',
+      "Notifications inbox: Meta review results for WhatsApp templates (APPROVED / REJECTED / PAUSED / DISABLED, with the reason).",
     properties: {
       agentId: { type: 'string', description: 'Only this agent. Omit for the whole workspace.' },
       includeAcknowledged: { type: 'boolean', description: 'Also return items already marked as handled. Default false (unread only).' },
@@ -207,8 +206,7 @@ const specs: RpcToolSpec[] = [
     kind: 'write',
     caution: true,
     description:
-      'Create, edit, delete or send a WhatsApp broadcast campaign: an APPROVED template sent to every lead in a lead group. run sends real WhatsApp messages that Meta bills — always run with dryRun=true first and confirm the audience with the user; the real send needs dryRun=false and confirmSend=true. ' +
-      'Campaign fields: name, leadGroupName (or "all"), phoneId (sending number), templateId, templateName, templateLanguage, templateCategory, variableMapping / headerVariableMapping (how lead fields fill {{1}}, {{2}}…), delayBetweenMessages (seconds, default 2), openTime / closeTime ("HH:mm"), timezone.',
+      "Create, edit, delete or send a WhatsApp broadcast campaign: an approved template sent to every lead in a lead group. run sends real WhatsApp messages that Meta bills: run with dryRun=true first and confirm the audience with the user; the real send needs dryRun=false and confirmSend=true.",
     required: ['agentId'],
     properties: {
       agentId,
@@ -277,7 +275,7 @@ const specs: RpcToolSpec[] = [
     name: 'meta_pages_read',
     kind: 'read',
     description:
-      'Diagnose a connected Facebook page (Messenger / Instagram). To list connected pages use get_agent_channels; to connect one use create_channel_connect_link.',
+      "Diagnose a connected Facebook page (Messenger / Instagram). Connected pages are listed by get_agent_channels.",
     required: ['agentId'],
     properties: {
       agentId,
@@ -349,7 +347,7 @@ const specs: RpcToolSpec[] = [
     kind: 'write',
     caution: true,
     description:
-      'Manage the SMS numbers of an agent. Connecting your own Twilio account and paying for a rented number are done on the dashboard (they need credentials / card details that must not go through chat). test_send sends a real SMS.',
+      "Manage the SMS numbers of an agent. Connecting a Twilio account and paying for a rented number happen on the dashboard. test_send sends a real SMS.",
     required: ['agentId'],
     properties: {
       agentId,
@@ -407,7 +405,7 @@ const specs: RpcToolSpec[] = [
     kind: 'write',
     caution: true,
     description:
-      'Set up and operate the email channel. Flow: create_domain → the user adds the returned DNS records at their DNS provider → verify_domain → create_inbox (address = localPart@domain) assigned to an agent. send_human_reply sends a real email.',
+      "Set up and operate the email channel. Flow: create_domain, the user adds the returned DNS records, verify_domain, then create_inbox (address = localPart@domain) for an agent. send_human_reply sends a real email.",
     properties: {
       orgId: { type: 'string', description: 'Optional organization scope.' },
       domain: { type: 'string', description: 'For create_domain, e.g. "mail.example.com".' },
