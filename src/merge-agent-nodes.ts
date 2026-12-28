@@ -4,6 +4,8 @@
  * updates, which set instructions to "" and wiped the live prompt.
  */
 
+import { findStartNodeIndex } from './template-start-node.js';
+
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -17,8 +19,7 @@ function cloneNode(node: Record<string, unknown>): Record<string, unknown> {
 }
 
 export function startNodeIndex(nodes: Record<string, unknown>[]): number {
-  const byType = nodes.findIndex((n) => n.type === 'start' || n.id === '__start__');
-  return byType >= 0 ? byType : 0;
+  return Math.max(0, findStartNodeIndex(nodes));
 }
 
 function looksPartialNode(node: Record<string, unknown>): boolean {

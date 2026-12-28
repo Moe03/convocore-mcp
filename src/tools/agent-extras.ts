@@ -81,7 +81,7 @@ const tools: Tool[] = [
       type: 'object',
       properties: {
         agentId: { type: 'string' },
-        limit: { type: 'number', description: 'Max 100.' },
+        limit: { type: 'number', maximum: 100, description: 'Max 100.' },
         cursorTs: { type: 'number', description: 'Return entries older than this timestamp.' },
         mode: LightModeProperty,
       },

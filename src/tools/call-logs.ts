@@ -66,7 +66,7 @@ const tools: Tool[] = [
         callLogId: { type: 'string', description: 'Required for get (UUID).' },
         ...filterProperties,
         page: { type: 'number' },
-        limit: { type: 'number', description: 'List page size, default 20, max 100.' },
+        limit: { type: 'number', maximum: 100, description: 'List page size, default 20, max 100.' },
         format: { type: 'string', enum: ['json', 'csv'], description: 'For export. Default json.' },
         maxRows: { type: 'number', description: 'For export. Default 1000, max 5000.' },
         callLogIds: {

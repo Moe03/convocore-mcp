@@ -52,7 +52,7 @@ const tools: Tool[] = [
         agentId: { type: 'string' },
         campaignId: { type: 'string', description: 'Required for get and outcomes.' },
         page: { type: 'number' },
-        limit: { type: 'number', description: 'Default 10.' },
+        limit: { type: 'number', maximum: 100, description: 'Default 10, max 100.' },
         callsLimit: { type: 'number', description: 'For outcomes: max per-call rows (default 500).' },
         mode: LightModeProperty,
       },

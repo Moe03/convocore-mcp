@@ -152,7 +152,7 @@ const tools: Tool[] = [
           description: ListModeSchemaDescribe,
         },
         page: { type: 'number' },
-        pageSize: { type: 'number' },
+        pageSize: { type: 'number', maximum: 200 },
       },
       required: ['action'],
     },

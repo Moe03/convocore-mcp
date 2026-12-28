@@ -461,9 +461,14 @@ export class ConvocoreClient {
     return this.request<any>('/agents/import-template', {
       method: 'POST',
       body: JSON.stringify({
-        agentTemplate: Array.isArray(agentTemplate?.agentData?.nodes)
-          ? { ...agentTemplate, agentData: { ...agentTemplate.agentData, nodes: withCanonicalStartNodeId(agentTemplate.agentData.nodes) } }
-          : agentTemplate,
+        // The API builds the agent from agentTemplate.nodes and only falls back to agentData.nodes.
+        agentTemplate: agentTemplate && {
+          ...agentTemplate,
+          ...(Array.isArray(agentTemplate.nodes) ? { nodes: withCanonicalStartNodeId(agentTemplate.nodes) } : {}),
+          ...(Array.isArray(agentTemplate.agentData?.nodes)
+            ? { agentData: { ...agentTemplate.agentData, nodes: withCanonicalStartNodeId(agentTemplate.agentData.nodes) } }
+            : {}),
+        },
         agentName,
         fromAgentId,
       }),
@@ -567,7 +572,15 @@ export class ConvocoreClient {
    * Get a single conversation
    */
   async getConversation(agentId: string, convoId: string): Promise<any> {
-    return this.request<any>(`/agents/${agentId}/convos/${convoId}`);
+    const read = () => this.request<any>(`/agents/${agentId}/convos/${convoId}`);
+    try {
+      return await read();
+    } catch (error) {
+      // A chat is stored a moment after its first reply, so reading it straight away answered 404.
+      if (!(error instanceof ConvocoreApiRequestError) || error.status !== 404) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return read();
+    }
   }
 
   /** Unwrap API envelope `{ data }` when present. */

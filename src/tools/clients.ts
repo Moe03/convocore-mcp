@@ -85,7 +85,7 @@ const tools: Tool[] = [
           description: ListModeSchemaDescribe,
         },
         page: { type: 'number', description: 'For list: page number, from 1.' },
-        pageSize: { type: 'number', description: 'For list: default 50, max 200.' },
+        pageSize: { type: 'number', maximum: 200, description: 'For list: default 50, max 200.' },
       },
       required: ['action'],
     },

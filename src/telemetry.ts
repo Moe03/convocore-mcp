@@ -123,6 +123,8 @@ export function redactErrorMessage(message: string): string {
     .slice(0, 200);
 }
 
+const PLAN_REFUSAL = /requires the \w+ plan|requires a paid workspace/i;
+
 /** Short error category + message from a tool result (`isError` or the `{ success: false, message, data: { errorType } }` shape). */
 export function classifyToolResult(result: unknown): { success: boolean; errorType?: string; errorMessage?: string } {
   const r = result as { isError?: boolean; content?: Array<{ type?: string; text?: string }> } | null;
@@ -138,7 +140,8 @@ export function classifyToolResult(result: unknown): { success: boolean; errorTy
   }
   return {
     success: false,
-    errorType: match?.[1] || 'error',
+    // Refusals by plan are correct behaviour: kept apart so they never hide real failures.
+    errorType: msg && PLAN_REFUSAL.test(msg) ? 'plan_required' : match?.[1] || 'error',
     ...(msg ? { errorMessage: redactErrorMessage(msg) } : {}),
   };
 }

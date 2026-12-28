@@ -27,7 +27,7 @@ import { promisify } from 'node:util';
 import { getConfig } from './config.js';
 import { zodFieldSummary, zodSchema } from './generated/schema-ref.js';
 import { AGENT_UPDATE_ALLOWED_KEYS, AGENT_UPDATE_FORBIDDEN_KEYS, ZOD_SCHEMAS } from './generated/zod-schemas.js';
-import { coerceArgs } from './coerce-args.js';
+import { coerceArgs, missingActionMessage } from './coerce-args.js';
 import { exportConversationOrEmpty } from './export-conversation.js';
 import { installTelemetryExitHooks, printTelemetryNoticeOnce, trackToolCall } from './telemetry.js';
 import { ConvocoreApiRequestError, ConvocoreClient, maskSecretFields } from './convocore-client.js';
@@ -2196,6 +2196,28 @@ function applyPatchToAgentObject(
   return patch;
 }
 
+type PromptPlace = { label: string; text: string; write: (text: string) => Record<string, unknown> };
+
+/** Every prompt of the agent besides the start node's instructions that holds this exact text. */
+function findPromptText(agent: Record<string, any>, needle: string): PromptPlace[] {
+  if (!needle.trim()) return [];
+  const nodes = (Array.isArray(agent.nodes) ? agent.nodes : []) as Record<string, any>[];
+  const start = startNodeIndex(nodes);
+  const places: PromptPlace[] = nodes.flatMap((node, i) =>
+    (['instructions', 'voiceInstructions'] as const)
+      .filter((field) => !(i === start && field === 'instructions') && typeof node?.[field] === 'string')
+      .map((field) => ({
+        label: `nodes[${i}]${node.name ? ` "${node.name}"` : ''}.${field}`,
+        text: node[field] as string,
+        write: (text: string) => ({ nodes: nodes.map((n, j) => (j === i ? { ...n, [field]: text } : n)) }),
+      }))
+  );
+  if (typeof agent.proactiveMessage === 'string') {
+    places.push({ label: 'proactiveMessage', text: agent.proactiveMessage, write: (text) => ({ proactiveMessage: text }) });
+  }
+  return places.filter((place) => place.text.includes(needle));
+}
+
 const MAIN_PROMPT_TARGETS: Array<'nodes0' | 'vg_instructions' | 'vg_systemPrompt'> = [
   'nodes0',
   'vg_instructions',
@@ -2246,7 +2268,25 @@ async function patchAgentPromptExact(args: {
     fieldLabel: primary.label,
   });
   if (!primaryResult.ok) {
-    throw new Error(`${primary.label}: ${primaryResult.error}`);
+    const places = primaryResult.occurrences === 0 ? findPromptText(agent, oldString) : [];
+    // The exact text is in one other prompt of this agent, so there is no doubt which one is meant.
+    if (args.target === 'auto' && places.length === 1) {
+      const [place] = places;
+      const patched = applyExactStringReplace(place.text, oldString, args.new_string, args.replace_all);
+      if (!patched.ok) throw new Error(`${place.label}: ${patched.error}`);
+      const result = await getActiveClient().updateAgent(args.agentId, {
+        agent: stripDeprecatedAgentFields(place.write(patched.updated)),
+      });
+      return {
+        success: true,
+        message: `Patched ${place.label} (the text was there, not in ${primary.label})`,
+        agentId: args.agentId,
+        patchedFields: [{ field: place.label, occurrences: patched.occurrences, mode: patched.mode }],
+        result,
+      };
+    }
+    const elsewhere = places.length ? ` The text is in: ${places.map((p) => p.label).join(', ')}.` : '';
+    throw new Error(`${primary.label}: ${primaryResult.error}${elsewhere}`);
   }
 
   let workingAgent: Record<string, any> = { ...agent };
@@ -3639,7 +3679,7 @@ const coreTools: Tool[] = [
   {
     name: 'patch_agent_prompt',
     description:
-      "Replace text inside an agent's main prompt (or voice prompt, proactiveMessage, customCSS) without resending all of it. old_string is the exact text to find, copied from get_agent; new_string replaces it. Omit old_string only when the field is empty and new_string is the FULL prompt. target=auto edits the start node instructions. If the stored prompt comes back empty, a partial edit is refused.",
+      "Replace text inside an agent's main prompt (or voice prompt, proactiveMessage, customCSS) without resending all of it. old_string is the exact text to find, copied from get_agent; new_string replaces it. Omit old_string only when the field is empty and new_string is the FULL prompt. target=auto edits the start node instructions, or the one other node prompt, voice prompt or proactiveMessage that holds old_string. If the stored prompt comes back empty, a partial edit is refused.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -3666,7 +3706,7 @@ const coreTools: Tool[] = [
           type: 'string',
           enum: ['auto', 'nodes0', 'voiceInstructions', 'vg_instructions', 'vg_systemPrompt', 'proactiveMessage', 'customCSS'],
           description:
-            "Field to edit. auto, nodes0, vg_instructions and vg_systemPrompt all mean the start node instructions; voiceInstructions is the voice-call prompt; customCSS is the widget CSS.",
+            "Field to edit. nodes0, vg_instructions and vg_systemPrompt all mean the start node instructions; auto (default) also finds the text in the other prompts; voiceInstructions is the voice-call prompt; customCSS is the widget CSS.",
         },
         sync_mirrors: {
           type: 'boolean',
@@ -3735,7 +3775,8 @@ const coreTools: Tool[] = [
         },
         limit: {
           type: 'number',
-          description: 'Results per page (default: 50)',
+          maximum: 50,
+          description: 'Results per page (default and max: 50)',
         },
         sortBy: {
           type: 'string',
@@ -3840,6 +3881,7 @@ const coreTools: Tool[] = [
         },
         limit: {
           type: 'number',
+          maximum: 20,
           description: 'Results per page (default: 20, max: 20)',
         },
         page: {
@@ -4180,7 +4222,7 @@ const coreTools: Tool[] = [
       type: 'object',
       properties: {
         agentId: { type: 'string', description: 'The agent ID' },
-        limit: { type: 'number', description: 'Max matches (default 50, max 100)' },
+        limit: { type: 'number', maximum: 100, description: 'Max matches (default 50, max 100)' },
         maxScan: { type: 'number', description: 'Max list rows to scan (default 200, max 500)' },
         origin: { type: 'string', description: 'Exact origin match' },
         tsFrom: { type: 'number', description: 'Unix ts lower bound' },
@@ -5434,6 +5476,12 @@ const handleCallTool = async (request: CallToolRequest) => {
     };
   }
 
+
+  const missingAction = missingActionMessage(name, args, inputSchemas.get(name));
+  if (missingAction) {
+    const failure = { success: false, message: missingAction, data: { errorType: 'input_validation_error', tool: name } };
+    return { isError: true, content: [{ type: 'text', text: JSON.stringify(failure) }] };
+  }
 
   try {
     const domainHandler = sessionHandlers[name] ?? domainHandlerMap[name];

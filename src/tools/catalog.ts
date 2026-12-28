@@ -151,7 +151,7 @@ export function createSearchCatalogModule(
       properties: {
         query: { type: 'string', description: QUERY_HELP },
         detail: { type: 'string', enum: ['names', 'brief', 'schema'], description: DETAIL_HELP },
-        limit: { type: 'number', description: 'Most tools to return, 1-50. Default 20.' },
+        limit: { type: 'number', maximum: 50, description: 'Most tools to return, 1-50. Default 20.' },
         domain: { type: 'string', description: DOMAIN_HELP },
       },
       required: ['query'],

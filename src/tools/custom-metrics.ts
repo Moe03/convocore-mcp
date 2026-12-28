@@ -70,7 +70,7 @@ const tools: Tool[] = [
         startTs: { type: 'number', description: 'Unix seconds. Default: 30 days ago.' },
         endTs: { type: 'number', description: 'Unix seconds. Default: now.' },
         includeTimeSeries: { type: 'boolean' },
-        limit: { type: 'number', description: 'For list. Default 50, max 100.' },
+        limit: { type: 'number', maximum: 100, description: 'For list. Default 50, max 100.' },
         startAfterId: { type: 'string', description: 'For list pagination.' },
         mode: LightModeProperty,
       },

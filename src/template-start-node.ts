@@ -85,29 +85,48 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-function isStartNodeCandidate(node: unknown): boolean {
-  if (!isPlainRecord(node)) return false;
+/** Canvas nodes that never talk to a visitor, so none of them can be where a chat begins. */
+const NOT_A_SPEAKING_NODE = new Set(['note', 'end', 'condition']);
 
-  if (node.type === 'start') return true;
-  if (node.id === TEMPLATE_START_NODE_DEFAULTS.id) return true;
-  return typeof node.name === 'string' && node.name.trim().toLowerCase() === 'start';
+function isSpeakingNode(node: unknown): node is Record<string, unknown> {
+  if (!isPlainRecord(node) || NOT_A_SPEAKING_NODE.has(String(node.type))) return false;
+  return !(isPlainRecord(node.conditionData) && node.conditionData.condition);
 }
 
 /**
- * The chat runtime begins on the node with id "__start__". A start node with any other id ("start", a UUID) saved fine
- * and then answered every message with "Start node not found". Renames it and every link to it.
+ * The node a chat begins on, or -1 when no node can be: the one marked as start, else one named "Start", else the
+ * first node with a prompt. Seven agents were saved with one unmarked node ("main") and could never answer.
+ */
+export function findStartNodeIndex(nodes: unknown[]): number {
+  const rules: Array<(node: Record<string, unknown>) => boolean> = [
+    (n) => n.id === TEMPLATE_START_NODE_DEFAULTS.id,
+    (n) => n.type === 'start',
+    (n) => isSpeakingNode(n) && typeof n.name === 'string' && n.name.trim().toLowerCase() === 'start',
+    (n) => isSpeakingNode(n) && isNonEmptyString(n.instructions),
+    isSpeakingNode,
+  ];
+  for (const rule of rules) {
+    const index = nodes.findIndex((n) => isPlainRecord(n) && rule(n));
+    if (index !== -1) return index;
+  }
+  return -1;
+}
+
+/**
+ * The chat runtime begins on the node with id "__start__". An agent without one saved fine and then answered every
+ * message with "Start node not found". Gives the start node that id and type, and moves every link to it.
  */
 export function withCanonicalStartNodeId<T>(nodes: T): T {
   if (!Array.isArray(nodes)) return nodes;
   const START = TEMPLATE_START_NODE_DEFAULTS.id;
   const list = nodes as unknown[];
-  if (list.some((n) => isPlainRecord(n) && n.id === START)) return nodes;
-  const index = list.findIndex((n) => isPlainRecord(n) && n.type === 'start');
+  const index = findStartNodeIndex(list);
   if (index === -1) return nodes;
   const oldId = (list[index] as Record<string, unknown>).id;
+  if (oldId === START) return nodes;
   return list.map((n, i) => {
     if (!isPlainRecord(n)) return n;
-    const next: Record<string, unknown> = i === index ? { ...n, id: START } : { ...n };
+    const next: Record<string, unknown> = i === index ? { ...n, id: START, type: 'start' } : { ...n };
     if (oldId && Array.isArray(n.childrenNodes)) {
       next.childrenNodes = n.childrenNodes.map((c) => (isPlainRecord(c) && c.nodeId === oldId ? { ...c, nodeId: START } : c));
     }
@@ -124,9 +143,8 @@ export function normalizeTemplateStartNodeArray(
   patchedFields: string[];
 } {
   const nodes = Array.isArray(input) ? [...input] : [];
-  let startNodeIndex = nodes.findIndex(isStartNodeCandidate);
-  // A first node without a type is the caller's main node: prepending an empty start node lost its prompt.
-  if (startNodeIndex === -1 && isPlainRecord(nodes[0]) && !nodes[0].type) startNodeIndex = 0;
+  // An unmarked main node is used as the start: prepending an empty start node left its prompt unused.
+  const startNodeIndex = findStartNodeIndex(nodes);
   const patchedFields: string[] = [];
 
   if (startNodeIndex === -1) {
