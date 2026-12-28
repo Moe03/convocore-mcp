@@ -27,6 +27,8 @@ import { promisify } from 'node:util';
 import { getConfig } from './config.js';
 import { zodFieldSummary, zodSchema } from './generated/schema-ref.js';
 import { AGENT_UPDATE_ALLOWED_KEYS, AGENT_UPDATE_FORBIDDEN_KEYS, ZOD_SCHEMAS } from './generated/zod-schemas.js';
+import { coerceArgs } from './coerce-args.js';
+import { exportConversationOrEmpty } from './export-conversation.js';
 import { installTelemetryExitHooks, printTelemetryNoticeOnce, trackToolCall } from './telemetry.js';
 import { ConvocoreApiRequestError, ConvocoreClient, maskSecretFields } from './convocore-client.js';
 import {
@@ -5408,8 +5410,11 @@ server.setRequestHandler(GetPromptRequestSchema, async (request) => {
 });
 
 // Handle tool calls
+const inputSchemas = new Map(tools.map((t) => [t.name, t.inputSchema]));
+
 const handleCallTool = async (request: CallToolRequest) => {
-  const { name, arguments: args } = request.params;
+  const { name } = request.params;
+  const args = coerceArgs(request.params.arguments, inputSchemas.get(name));
 
   if (options?.hosted && HOST_LOCAL_TOOLS.has(name)) {
     return {
@@ -5954,12 +5959,7 @@ const handleCallTool = async (request: CallToolRequest) => {
 
       case 'export_conversation': {
         const validated = ExportConversationSchema.parse(args);
-        const result = await getActiveClient().exportConversation(
-          validated.agentId,
-          validated.convoId,
-          validated.format,
-          validated.flatten
-        );
+        const result = await exportConversationOrEmpty(getActiveClient(), validated);
         return {
           content: [
             {

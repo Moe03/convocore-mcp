@@ -145,6 +145,17 @@ const tools: Tool[] = [
   },
 ];
 
+/** A failed target came back as success:false with no reason, so the model could not tell a bad URL from a bad key. */
+export function withRequestFailure(result: any): any {
+  if (!result || typeof result !== 'object' || result.success !== false || result.message) return result;
+  const response = result.response ?? {};
+  const status = Number(response.statusCode ?? response.status) || 0;
+  const reason = status
+    ? `The tool's server answered HTTP ${status}. Its reply is in response.`
+    : "The tool's server gave no answer: check the URL and that the server is reachable.";
+  return { success: false, message: reason, data: { errorType: status ? 'target_http_error' : 'target_unreachable' }, ...result };
+}
+
 export const testingModule: ToolModule = {
   tools: cautioned(tools, 'test_agent_tool_request'),
   handlers: {
@@ -196,12 +207,14 @@ export const testingModule: ToolModule = {
       'test_agent_tool_request',
       async (args) => {
         const v = TestAgentToolRequestSchema.parse(args);
-        return getActiveClient().testAgentToolRequest({
-          toolId: v.toolId,
-          fieldOverrides: v.fieldOverrides,
-          bodyOverride: v.bodyOverride,
-          timeoutMs: v.timeoutMs,
-        });
+        return withRequestFailure(
+          await getActiveClient().testAgentToolRequest({
+            toolId: v.toolId,
+            fieldOverrides: v.fieldOverrides,
+            bodyOverride: v.bodyOverride,
+            timeoutMs: v.timeoutMs,
+          })
+        );
       }
     ),
     run_agent_auto_test: wrapHandler('run_agent_auto_test', async (args) => {

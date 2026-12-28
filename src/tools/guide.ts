@@ -407,8 +407,9 @@ export function createGuideModule(options: GuideOptions = {}): ToolModule {
     ([, t]) => (fileTools || !t.needsFileTools) && (!client || t.client)
   );
   const names = topics.map(([name]) => name) as [GuideTopic, ...GuideTopic[]];
-  const topicHelp = 'Which guide to load.';
-  const schema = z.object({ topic: z.enum(names).describe(topicHelp) });
+  const topicHelp = 'Which guide to load. Left out: the list of topics with what each covers.';
+  const schema = z.object({ topic: z.string().optional().describe(topicHelp) });
+  const topicList = Object.fromEntries(topics.map(([name, t]) => [name, t.description]));
 
   const tool: Tool = {
     name: 'get_guide',
@@ -418,7 +419,6 @@ export function createGuideModule(options: GuideOptions = {}): ToolModule {
     inputSchema: {
       type: 'object',
       properties: { topic: { type: 'string', enum: names, description: topicHelp } },
-      required: ['topic'],
     },
   };
 
@@ -426,7 +426,15 @@ export function createGuideModule(options: GuideOptions = {}): ToolModule {
     tools: [tool],
     handlers: {
       get_guide: wrapHandler('get_guide', async (args) => {
-        const { topic } = schema.parse(args);
+        const { topic: asked } = schema.parse(args ?? {});
+        const topic = names.find((name) => name === asked?.trim().toLowerCase().replace(/[\s-]+/g, '_'));
+        if (!topic) {
+          return {
+            success: true,
+            ...(asked ? { note: `There is no guide "${asked}". These are the topics.` } : {}),
+            topics: topicList,
+          };
+        }
         let guide = (TOPICS[topic] as Topic).body({ fileTools, client });
         if (hidden) guide = guide.split('\n').filter((line) => !hidden.test(line)).join('\n');
         return { success: true, topic, guide };

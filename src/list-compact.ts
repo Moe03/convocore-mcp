@@ -149,7 +149,7 @@ export function compactConversationsListResult(result: unknown): unknown {
   if (Array.isArray(result)) {
     return withCompactMeta(
       result.map(compactConversation),
-      'Compact conversations: id/ts/summary/user/origin. Use mode="full" or get_conversation / get_conversations_bulk for messages & captured vars.'
+      'Compact conversations: id/ts/summary/user/origin. Use mode="full" or get_conversation / get_conversations_bulk for captured vars. Messages: export_conversation.'
     );
   }
   const src = asRecord(result);
@@ -159,7 +159,7 @@ export function compactConversationsListResult(result: unknown): unknown {
   mapArrayField(out, 'conversations', compactConversation);
   return withCompactMeta(
     out,
-    'Compact conversations: id/ts/summary/user/origin. Use mode="full" or get_conversation / get_conversations_bulk for messages & captured vars.'
+    'Compact conversations: id/ts/summary/user/origin. Use mode="full" or get_conversation / get_conversations_bulk for captured vars. Messages: export_conversation.'
   );
 }
 

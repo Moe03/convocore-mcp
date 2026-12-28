@@ -84,7 +84,7 @@ export function parseStrict<S extends z.ZodTypeAny>(schema: S, args: unknown, to
   const unknown: z.ZodIssue[] = dropped.map((path) => {
     const key = String(path[path.length - 1]);
     const inNode = path.includes('nodes') && path.length > 1;
-    const hint = path.length === 1 ? topLevelHint(tool, key) : inNode ? NODE_HINTS[key] && `use ${NODE_HINTS[key]}` : undefined;
+    const hint = path.length === 1 ? topLevelHint(tool, key) : inNode && key === 'allowRemoveTools' ? 'put it next to agentId, not inside a node' : inNode ? NODE_HINTS[key] && `use ${NODE_HINTS[key]}` : undefined;
     const siblings = path.length === 1 ? ` Parameters: ${Object.keys(shape).join(', ')}.` : ` Fields: search_mcp_tools with query="${tool}", detail="schema".`;
     return {
       code: 'custom',
