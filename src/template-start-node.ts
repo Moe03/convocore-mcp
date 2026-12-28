@@ -93,6 +93,28 @@ function isStartNodeCandidate(node: unknown): boolean {
   return typeof node.name === 'string' && node.name.trim().toLowerCase() === 'start';
 }
 
+/**
+ * The chat runtime begins on the node with id "__start__". A start node with any other id ("start", a UUID) saved fine
+ * and then answered every message with "Start node not found". Renames it and every link to it.
+ */
+export function withCanonicalStartNodeId<T>(nodes: T): T {
+  if (!Array.isArray(nodes)) return nodes;
+  const START = TEMPLATE_START_NODE_DEFAULTS.id;
+  const list = nodes as unknown[];
+  if (list.some((n) => isPlainRecord(n) && n.id === START)) return nodes;
+  const index = list.findIndex((n) => isPlainRecord(n) && n.type === 'start');
+  if (index === -1) return nodes;
+  const oldId = (list[index] as Record<string, unknown>).id;
+  return list.map((n, i) => {
+    if (!isPlainRecord(n)) return n;
+    const next: Record<string, unknown> = i === index ? { ...n, id: START } : { ...n };
+    if (oldId && Array.isArray(n.childrenNodes)) {
+      next.childrenNodes = n.childrenNodes.map((c) => (isPlainRecord(c) && c.nodeId === oldId ? { ...c, nodeId: START } : c));
+    }
+    return next;
+  }) as T;
+}
+
 export function normalizeTemplateStartNodeArray(
   input: unknown
 ): {

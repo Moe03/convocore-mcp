@@ -188,12 +188,35 @@ Change one section of a big document: \`get_kb_doc\`, then \`patch_kb_doc\`.`,
     body: (context) => `# Scraping
 \`scrape_url\` \`mode: "scrape"\` reads one page (text, colours, favicon, images). \`mode: "check"\` pings links and images.
 To crawl a site you are the crawler: scrape the start page, read its links, then scrape the pages that matter. There are no crawler-job tools.
+This is for you. An agent that must read live pages while it chats uses its own built-in \`web-search\` tool: topic \`live_web_data\`.
 To load pages into a knowledge base use \`create_kb_from_urls\`, not scrape.
 Default \`useProxy=false\` (about 1 credit per page).
 If a page is blocked, ask the user first: the proxy costs about 60 workspace credits per page.
 Only after a yes, call with \`useProxy: true\` and \`confirmExpensiveProxy: true\`. Never turn it on silently.
 Before using scraped images: check the URLs, then look at them.
 ${lookAtPhoto(context)}`,
+  },
+
+  live_web_data: {
+    description: 'Agents that answer with live web data: hotel prices and availability, stock, news, any public page. Built-in web-search tool, no key.',
+    client: true,
+    body: () => `# Live web data in an agent
+Every agent can read live public pages with the built-in tool \`web-search\` (the model sees it as \`web_search\`).
+It opens ONE full https URL per call and returns the whole page as text. It runs JavaScript pages such as Booking.com.
+It needs no API key, no variable and no custom HTTP tool. Never build crawler or scraper tools for this.
+It does not take keywords. The prompt has to tell the agent which URL to open and how to fill it in.
+It costs the workspace about 10 credits a page and at least 50 for Booking.com; the same URL within 5 minutes costs 10.
+
+## Set it up
+1. \`create_agent_from_template\` and \`create_agent\` attach it to the start node. Existing agent: \`update_agent\` with \`nodes: [{ id: "__start__", toolsIds: ["web-search"] }]\`.
+2. In the prompt, write the exact URL pattern, the defaults, and "call web-search once for every price question, again when dates or guests change".
+3. The prompt must not forbid web search or name other tools for the same job.
+4. Test with \`interact_with_agent\` and a real question. The turn must show \`web_search\` in its debug messages. Compare two prices with the page.
+
+## Booking.com pattern
+\`https://www.booking.com/hotel/{country}/{hotel-slug}.en-gb.html?checkin=YYYY-MM-DD&checkout=YYYY-MM-DD&group_adults=2&req_adults=2&group_children=1&req_children=1&age=6&no_rooms=1&selected_currency=EGP\`
+One \`age=N\` per child; with no children set both children fields to 0 and leave out age.
+The result starts with a computed offer list (room, meals, cancellation, TOTAL TO PAY with taxes). Tell the agent to copy totals from those lines and not to calculate.`,
   },
 
   funnel_leads: {

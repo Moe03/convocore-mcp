@@ -23,6 +23,7 @@ export const KNOWLEDGE_SOURCE_CLAUSE = `## Knowledge sources
 
 export const WEB_SEARCH_CLAUSE = `## Web search fallback
 If these instructions and the knowledge base do not cover the user's question (especially live/current info), use the built-in **web-search** tool before saying you do not know.
+It opens ONE full https URL per call and returns the live page. It does not accept keywords: build the exact page URL first, with dates, guests or filters in the query string.
 Never guess or fabricate — search first when the tool is available. Prefer your instructions for business-specific facts over random web results.`;
 
 export const LABELED_IMAGES_CLAUSE = `## Confirmed photos (mandatory for interactive cards)
@@ -30,12 +31,12 @@ When showing a product, room, treatment, device, property, or team member, rende
 Never invent, guess, or reuse a random hero/logo image for a different item. If you have no labeled photo for that item, describe it in text and skip the image.`;
 
 export const DYNAMIC_PRICING_HONESTY_CLAUSE = `## Live / item-level pricing honesty
-Live per-item or per-date prices (hotel rooms by date, inventory SKUs, dynamic menus, etc.) are often NOT in static HTML — many sites block scrapers or load rates via search APIs.
-- Still try: normal scrape first, then (only with user-confirmed proxy) scrape again for room/item pages when blocked.
-- Only quote prices that appear in THESE INSTRUCTIONS or retrieved KB chunks.
+Per-item or per-date prices (hotel rooms by date, stock, dynamic menus) change all the time.
+- When the web-search tool is available, open the page for exactly the dates, guests or item asked and quote what it returns. Run it again when any of those change.
+- Only quote prices that appear in THESE INSTRUCTIONS, retrieved KB chunks or a tool result from this conversation.
 - Prefer honest "from $X" / category ranges when that is all you have.
 - Never invent per-room or per-SKU prices.
-- For exact live rates, direct the user to the official booking/checkout link, or call a live rates tool if one is configured.`;
+- If the page does not load or shows no price, say so and give the official booking/checkout link.`;
 
 export const STANDARD_PROMPT_SECTIONS = [
   ANTI_REPETITION_CLAUSE,

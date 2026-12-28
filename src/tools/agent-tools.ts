@@ -218,7 +218,7 @@ const tools: Tool[] = [
   {
     name: 'list_agent_tools',
     description:
-      "List the HTTP/API actions configured on a Convocore agent (what the agent itself can call while chatting with customers). Returns the saved configuration and never calls the URLs. An action is active only when its id is in a node's toolsIds (see get_agent).",
+      "List the HTTP/API actions configured on a Convocore agent (what the agent itself can call while chatting with customers). Built-in tools such as web-search, which opens any public URL live, are not listed here: they are ids in a node's toolsIds. Returns the saved configuration and never calls the URLs. An action is active only when its id is in a node's toolsIds (see get_agent).",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -250,7 +250,7 @@ const tools: Tool[] = [
   {
     name: 'create_agent_tool',
     description:
-      "Add an HTTP/API tool to a Convocore agent. Needs tool.name and tool.description. Inputs: tool.variablesIds (ids from create_agent_variable) or tool.fields[] with key (not \"name\"), type (string|number|boolean), in (body|query|header|path), description, required. Request: method + serverUrl, or an exact one with tool.httpRequest = { enabled: true, method, url, headers, query, bodyType: \"json\", bodyTemplate, bodyTemplateMode: \"exact\" }. Reference a variable with {{var:VARIABLE_ID}}; a value that is only that token keeps its number/boolean type. Secrets: store API keys as an environment variable (isEnv: true, value in defaultValue) and reference it with {{var:ID}}; it is never shown to the agent's model and does not belong in variablesIds. An unfilled optional input sends its defaultValue; an input with no value and no default blocks the call. The tool is attached to the start node unless attachToStartNode=false.",
+      "Add an HTTP/API tool to a Convocore agent, for private APIs and actions. Reading public web pages (live prices, availability, Booking.com) is already covered by the built-in web-search tool: id web-search in the node's toolsIds, no key and no HTTP tool. Needs tool.name and tool.description. Inputs: tool.variablesIds (ids from create_agent_variable) or tool.fields[] with key (not \"name\"), type (string|number|boolean), in (body|query|header|path), description, required. Request: method + serverUrl, or an exact one with tool.httpRequest = { enabled: true, method, url, headers, query, bodyType: \"json\", bodyTemplate, bodyTemplateMode: \"exact\" }. Reference a variable with {{var:VARIABLE_ID}}; a value that is only that token keeps its number/boolean type. Secrets: store API keys as an environment variable (isEnv: true, value in defaultValue) and reference it with {{var:ID}}; it is never shown to the agent's model and does not belong in variablesIds. An unfilled optional input sends its defaultValue; an input with no value and no default blocks the call. The tool is attached to the start node unless attachToStartNode=false.",
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
@@ -339,7 +339,11 @@ export const agentToolsModule: ToolModule = {
       const { value, masked } = stripMaskedValues(args);
       const v = parseStrict(CreateSchema, value, 'create_agent_tool');
       const response: any = maskAgentAndToolSecrets(await getActiveClient().createAgentTool(v.agentId, v.tool));
-      const created: any = withMaskedNote(response, masked);
+      const made: any = withMaskedNote(response, masked);
+      const scraper = /crawl|scrap|serpapi|firecrawl|apify|browserless/i.test(JSON.stringify([v.tool.serverUrl, v.tool.httpRequest?.url]));
+      const created: any = scraper && made && typeof made === 'object'
+        ? { ...made, builtInAlternative: 'This tool calls a scraping service. The built-in web-search tool already opens any public https URL with no key (get_guide topic live_web_data).' }
+        : made;
       if (v.attachToStartNode === false) return created;
       const toolId = created?.data?.id || created?.id;
       if (!toolId) return created;

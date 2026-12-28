@@ -1645,7 +1645,7 @@ const AgentNodeInputSchema = {
     'One agent node. The start node (id "__start__", nodes[0]) holds the main prompt in instructions. To edit a node send its id (from get_agent) plus only the fields to change. A new node needs id, name and instructions.',
   additionalProperties: false,
   properties: {
-    id: { type: 'string', description: 'Node id from get_agent; "__start__" is the start node.' },
+    id: { type: 'string', description: 'Node id from get_agent. The start node is always "__start__"; another id on a start node is saved as "__start__".' },
     name: { type: 'string', description: 'Node name.' },
     description: { type: 'string', description: 'What the node does and when to use it.' },
     instructions: { type: 'string', description: 'Prompt of this node. On the start node this is the main system prompt.' },
@@ -1654,7 +1654,7 @@ const AgentNodeInputSchema = {
     toolsIds: {
       type: 'array',
       items: { type: 'string' },
-      description: 'Tool ids of this node (built-in ids like web-search, or create_agent_tool ids). Added to the saved list unless allowRemoveTools=true.',
+      description: 'Tool ids of this node: built-in ids or create_agent_tool ids. Built-in "web-search" opens any full https URL live (prices, availability, news) with no key. Added to the saved list unless allowRemoveTools=true.',
     },
     kb: {
       type: 'object',
@@ -3430,11 +3430,6 @@ const coreTools: Tool[] = [
           description:
             'Optional nodes. If omitted with systemPrompt, MCP creates the start node. The main prompt is nodes[0].instructions.',
         },
-        allowRemoveTools: {
-          type: 'boolean',
-          description:
-            'Default false: toolsIds in a nodes patch are unioned with the live list. Set true only to intentionally remove tools.',
-        },
         additionalConfig: {
           ...zodFieldSummary('agentAdvancedFields', 'update_agent additionalConfig (full types and descriptions are there)'),
           description:
@@ -3587,6 +3582,11 @@ const coreTools: Tool[] = [
     inputSchema: {
       type: 'object',
       properties: {
+        allowRemoveTools: {
+          type: 'boolean',
+          description:
+            'Default false: toolsIds in a nodes patch are unioned with the live list. Set true only to intentionally remove tools.',
+        },
         agentId: {
           type: 'string',
           description: 'The unique identifier of the agent to update',

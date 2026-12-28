@@ -110,7 +110,9 @@ Rules:
 5. Prompt edits: \`patch_agent_prompt\`. Full rewrites: \`systemPrompt\`. The main prompt is \`nodes[0].instructions\`; never send \`vg_instructions\` or \`vg_systemPrompt\`.
 6. Never send partial or guessed node ids: copy the full ids from \`get_agent\`. Omit \`nodes\` on unrelated updates.
 7. List tools: stay on \`mode=compact\` unless you need the heavy fields.
-8. Before saying something is not possible, check \`get_guide\` or \`search_mcp_tools\`.
+8. Agent needs live web data (prices, availability, any public page): its built-in \`web-search\` tool opens any full https URL, no key. Never build a scraper or crawler HTTP tool for it. Read topic \`live_web_data\`.
+9. After creating or changing an agent, send one real question with \`interact_with_agent\` (isTest=true) and read the answer before saying it works.
+10. Before saying something is not possible, check \`get_guide\` or \`search_mcp_tools\`.
 `;
 
 /** The same rules for gray-label client connections (no agent creation, phone purchases or billing). */

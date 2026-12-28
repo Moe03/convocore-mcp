@@ -22,9 +22,14 @@ export function lastBotText(turns: any[]): string {
  * socket: no turns, no metadata, no normal close. Returns that reason, or null when the agent did answer.
  */
 export function interactFailure(result: InteractResult, prompt?: string): string | null {
-  if (result.timedOut || result.closeCode === 1000 || prompt?.startsWith('@')) return null;
+  if (result.timedOut || prompt?.startsWith('@')) return null;
+  const crashed = /^error:/i.test(result.assistantText.trim());
+  if (result.closeCode === 1000 && !crashed) return null;
   if (result.turns.length > 0 || result.metadata || result.uiEngineSnapshot || result.actions.length > 0) return null;
   const said = result.assistantText.trim();
+  if (/start node not found/i.test(said)) {
+    return 'The agent cannot answer anyone: its start node does not have the id "__start__". Any update_agent call with systemPrompt (the full prompt) repairs the id; then test again.';
+  }
   return /^(workspace|agent) not found/i.test(said)
     ? 'Agent not found on this connection. Check the agentId with list_agents.'
     : `The agent did not answer: ${said || `the connection closed (code ${result.closeCode ?? 'unknown'})`}`;
