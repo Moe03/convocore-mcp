@@ -39,6 +39,15 @@ const SHAPES = {
   ],
 };
 
+SHAPES['only names and prompts, no model anywhere'] = [
+  { type: 'default', name: 'Main', instructions: P },
+  { type: 'default', name: 'Spa', instructions: 'Spa.' },
+];
+SHAPES['model on the main node only'] = [
+  { ...full, id: 'main', type: 'default', name: 'Main', instructions: P },
+  { id: 'spa', type: 'default', name: 'Spa', instructions: 'Spa.' },
+];
+
 let agent;
 let requests = [];
 let respond;
@@ -87,7 +96,14 @@ function assertAnswers(nodes, prompt = P) {
   assert.equal(start.length, 1, JSON.stringify(nodes));
   assert.equal(start[0].type, 'start');
   assert.equal(start[0].instructions, prompt);
+  // What the API requires on every node, else it refuses the save.
+  for (const n of nodes) {
+    for (const key of ['id', 'name', 'description', 'instructions']) assert.equal(typeof n[key], 'string', `${key} missing on ${JSON.stringify(n)}`);
+    assert.ok(n.llmConfig?.modelId, `no model on ${n.name}`);
+    assert.equal(typeof n.llmConfig.temperature, 'number');
+  }
   const ids = new Set(nodes.map((n) => n.id));
+  assert.equal(ids.size, nodes.length, 'two nodes share an id');
   for (const link of nodes.flatMap((n) => n.childrenNodes ?? [])) assert.ok(ids.has(link.nodeId), `dead link to ${link.nodeId}`);
 }
 

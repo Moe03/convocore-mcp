@@ -134,6 +134,42 @@ export function withCanonicalStartNodeId<T>(nodes: T): T {
   }) as T;
 }
 
+/**
+ * A node graph the API accepts and the runtime can start. The API refuses the whole save when any node lacks id, name,
+ * description, instructions or a model, so a missing one is filled in: the model comes from the start node.
+ */
+export function withRunnableNodes<T>(input: T): T {
+  const nodes: unknown = withCanonicalStartNodeId(input);
+  if (!Array.isArray(nodes)) return input;
+  const start = nodes.find((n) => isPlainRecord(n) && n.id === TEMPLATE_START_NODE_DEFAULTS.id);
+  const model = {
+    ...TEMPLATE_START_NODE_DEFAULTS.llmConfig,
+    ...(isPlainRecord(start?.llmConfig) ? start.llmConfig : {}),
+  };
+  const ids = new Set(nodes.map((n) => (isPlainRecord(n) ? n.id : undefined)));
+  const newId = (index: number) => {
+    let id = `node-${index}`;
+    while (ids.has(id)) id += '-1';
+    ids.add(id);
+    return id;
+  };
+  return nodes.map((n, i) => {
+    if (!isPlainRecord(n)) return n;
+    const name = isNonEmptyString(n.name) ? n.name : `Node ${i + 1}`;
+    const own = isPlainRecord(n.llmConfig) ? n.llmConfig : undefined;
+    return {
+      ...n,
+      id: isNonEmptyString(n.id) ? n.id : newId(i),
+      name,
+      description: typeof n.description === 'string' ? n.description : name,
+      instructions: typeof n.instructions === 'string' ? n.instructions : '',
+      llmConfig: own
+        ? { ...own, modelId: own.modelId ?? model.modelId, temperature: own.temperature ?? model.temperature }
+        : { ...model },
+    };
+  }) as T;
+}
+
 export function normalizeTemplateStartNodeArray(
   input: unknown
 ): {

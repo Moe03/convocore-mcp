@@ -4,7 +4,7 @@
  */
 
 import { lastBotText } from './interact-result.js';
-import { withCanonicalStartNodeId } from './template-start-node.js';
+import { withRunnableNodes } from './template-start-node.js';
 import WebSocket from 'ws';
 import {
   ConvocoreConfig,
@@ -332,7 +332,7 @@ export class ConvocoreClient {
   /** Every agent write goes through here, so no path can save a start node the chat runtime cannot find. */
   private withStartNode<P extends { agent?: any }>(payload: P): P {
     const nodes = payload?.agent?.nodes;
-    return Array.isArray(nodes) ? { ...payload, agent: { ...payload.agent, nodes: withCanonicalStartNodeId(nodes) } } : payload;
+    return Array.isArray(nodes) ? { ...payload, agent: { ...payload.agent, nodes: withRunnableNodes(nodes) } } : payload;
   }
 
   /**
@@ -464,9 +464,9 @@ export class ConvocoreClient {
         // The API builds the agent from agentTemplate.nodes and only falls back to agentData.nodes.
         agentTemplate: agentTemplate && {
           ...agentTemplate,
-          ...(Array.isArray(agentTemplate.nodes) ? { nodes: withCanonicalStartNodeId(agentTemplate.nodes) } : {}),
+          ...(Array.isArray(agentTemplate.nodes) ? { nodes: withRunnableNodes(agentTemplate.nodes) } : {}),
           ...(Array.isArray(agentTemplate.agentData?.nodes)
-            ? { agentData: { ...agentTemplate.agentData, nodes: withCanonicalStartNodeId(agentTemplate.agentData.nodes) } }
+            ? { agentData: { ...agentTemplate.agentData, nodes: withRunnableNodes(agentTemplate.agentData.nodes) } }
             : {}),
         },
         agentName,
