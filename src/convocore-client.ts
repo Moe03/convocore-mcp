@@ -2099,6 +2099,35 @@ export class ConvocoreClient {
     });
   }
 
+  async getFollowUps(agentId: string): Promise<any> {
+    return this.request<any>(`/agents/${encodeURIComponent(agentId)}/follow-ups`);
+  }
+
+  async setFollowUps(agentId: string, followUps: Record<string, unknown>): Promise<any> {
+    return this.request<any>(`/agents/${encodeURIComponent(agentId)}/follow-ups`, {
+      method: 'PUT',
+      body: JSON.stringify({ followUps }),
+    });
+  }
+
+  async previewFollowUp(agentId: string, convoId: string, stepIndex?: number): Promise<any> {
+    return this.request<any>(`/agents/${encodeURIComponent(agentId)}/follow-ups/preview`, {
+      method: 'POST',
+      body: JSON.stringify(stepIndex === undefined ? { convoId } : { convoId, stepIndex }),
+    });
+  }
+
+  async getFollowUpActivity(agentId: string): Promise<any> {
+    return this.request<any>(`/agents/${encodeURIComponent(agentId)}/follow-ups/activity`);
+  }
+
+  async cancelFollowUp(agentId: string, convoId: string): Promise<any> {
+    return this.request<any>(
+      `/agents/${encodeURIComponent(agentId)}/follow-ups/pending/${encodeURIComponent(convoId)}`,
+      { method: 'DELETE' }
+    );
+  }
+
   async updateWhatsappNumberSettings(
     agentId: string,
     phoneId: string,

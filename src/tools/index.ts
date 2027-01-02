@@ -32,6 +32,7 @@ import { sipNumbersModule } from './sip-numbers.js';
 import { sipTrunksModule } from './sip-trunks.js';
 import { testingModule } from './testing.js';
 import { twilioNumbersModule } from './twilio-numbers.js';
+import { followUpsModule } from './follow-ups.js';
 import { whatsappModule } from './whatsapp.js';
 
 const BASE_MODULES: ToolModule[] = [
@@ -47,6 +48,7 @@ const BASE_MODULES: ToolModule[] = [
   conversationNotesModule,
   kbExtrasModule,
   whatsappModule,
+  followUpsModule,
   channelsModule,
   mcpConnectionsModule,
   campaignsModule,

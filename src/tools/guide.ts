@@ -337,8 +337,8 @@ Meta reviews new or edited templates asynchronously: do not poll the list.
 Call \`notifications_read\` action=list at the start of a session and when the user asks about template status (APPROVED / REJECTED / PAUSED with the reason).
 Fix rejected templates with \`whatsapp_templates_write\` update, then \`notifications_write\` acknowledge. The workspace owner is also emailed.
 When should the AI reply (ignore chats, only some contacts, working hours, pause the bot): \`get_whatsapp_ai_rules\`, then \`update_whatsapp_ai_rules\` or \`update_whatsapp_number_settings\` (\`aiPaused\`, coexistence). This is not a prompt change.
-Follow-ups when the customer does not reply: \`get_whatsapp_follow_ups\`, then \`update_whatsapp_follow_ups\`. Delays count from the customer's last message, up to 30 days.
-Steps at 24h or later need an APPROVED template (Meta 24h rule). Delayed follow-ups are possible; never say otherwise.
+Automatic follow-ups when the customer stops replying (WhatsApp, Instagram, Messenger, Telegram): \`get_follow_ups\`, then \`preview_follow_up\` on a real chat, then \`update_follow_ups\`. The AI writes each message; 1 to 3 steps, default 1 hour and 20 hours after the customer's last message; never later than 23h50 (all channels have a 24h rule). Off by default. Turning it on messages real customers: ask the user first and show the preview. \`list_follow_up_activity\` shows sent, replied and skipped; \`cancel_follow_up\` stops one chat.
+Old fixed-text WhatsApp follow-ups (templates, steps at 24h or later) still work: \`get_whatsapp_follow_ups\`, \`update_whatsapp_follow_ups\`. Prefer the new tools. Steps at 24h or later need an APPROVED template (Meta 24h rule).
 Number details, voice calling, remove or reassign: \`whatsapp_numbers_read\` / \`whatsapp_numbers_write\`. Analytics: \`whatsapp_numbers_read\`.`,
   },
 

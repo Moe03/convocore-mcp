@@ -250,14 +250,14 @@ const tools: Tool[] = [
   {
     name: 'get_whatsapp_follow_ups',
     description:
-      'Read the WhatsApp follow-ups of a Convocore agent: messages sent automatically when a customer stops replying (e.g. +1h, +8h, +24h after their last message). Returns the steps and warnings (e.g. a free-text step after 24h that Meta will refuse).',
+      'Read the OLD fixed-text WhatsApp follow-ups of a Convocore agent (the new get_follow_ups is preferred: AI-written, more channels): messages sent automatically when a customer stops replying (e.g. +1h, +8h, +24h after their last message). Returns the steps and warnings (e.g. a free-text step after 24h that Meta will refuse).',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: { type: 'object', properties: { agentId: { type: 'string' } }, required: ['agentId'] },
   },
   {
     name: 'update_whatsapp_follow_ups',
     description:
-      "Set the WhatsApp follow-ups of an agent: automatic messages when a customer stops replying. Replaces the whole sequence (get_whatsapp_follow_ups returns the current one). delayMinutes counts from the customer's LAST message, 1 to 43200 (30 days). A new customer message cancels pending follow-ups. Meta allows free text only within 24h of that message, so steps at 24h or later need an APPROVED templateName + templateLanguage; a step may have both. {{contact_name}} becomes the customer's WhatsApp name. Chats taken over by a human are skipped unless skipIfHumanHandoff=false. The response carries warnings for the user.",
+      "Set the OLD WhatsApp follow-ups of an agent (the new update_follow_ups is preferred for new setups; this one stays for templates and steps past 24h): automatic messages when a customer stops replying. Replaces the whole sequence (get_whatsapp_follow_ups returns the current one). delayMinutes counts from the customer's LAST message, 1 to 43200 (30 days). A new customer message cancels pending follow-ups. Meta allows free text only within 24h of that message, so steps at 24h or later need an APPROVED templateName + templateLanguage; a step may have both. {{contact_name}} becomes the customer's WhatsApp name. Chats taken over by a human are skipped unless skipIfHumanHandoff=false. The response carries warnings for the user.",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       type: 'object',

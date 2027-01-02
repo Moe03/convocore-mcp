@@ -36,6 +36,7 @@ The server declares **tools only** (no MCP resources or prompts in code). Each s
 | Agent HTTP tools | 5 | list/get/create/update/delete Convocore agent tools (not MCP tools) |
 | Agent variables | 5 | list/get/create/update/delete agent variables |
 | Channels | 4 | `get_agent_channels`, `create_channel_connect_link`, `get_connect_link_status`, `disconnect_meta_page` — connect WhatsApp / Messenger / Instagram through a no-login link |
+| Automatic follow-ups | 5 | `get_follow_ups`, `update_follow_ups`, `preview_follow_up`, `list_follow_up_activity`, `cancel_follow_up` - the agent writes to customers who stop replying (WhatsApp, Instagram, Messenger, Telegram) |
 | WhatsApp AI rules | 3 | `get_whatsapp_ai_rules`, `update_whatsapp_ai_rules`, `update_whatsapp_number_settings` — when the AI replies on WhatsApp |
 | Campaigns | 2 | `campaigns_read` / `campaigns_write` — outbound call campaigns (create, edit, start/stop, restart, delete) |
 | Call logs | 2 | `call_logs_read` / `call_logs_write` — list, get, export, create, edit, delete |
